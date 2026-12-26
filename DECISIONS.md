@@ -66,7 +66,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 ### 9. In what form do amounts and dates come?
 
-**Decision.** Amounts are in major units, a JSON number or a decimal string, not negative, with up to 15 integer and 18 fraction digits. All arithmetic is decimal. `settledAt` is ISO 8601 with an offset. Identifiers are strings of up to 128 characters.
+**Decision.** Amounts are in major units, a JSON number or a decimal string, not negative, with up to 15 integer and 18 fraction digits. All arithmetic is decimal. `settledAt` is ISO 8601 with an offset. Identifiers are strings of up to 128 characters without control characters, and `X-Player-Id` is read as UTF-8.
 
 **Why.** The schema has no types. Accepting both forms of an amount costs little and avoids rejecting a reasonable producer. Binary floats would lose points: `0.29 * 100` is 28.999999999999996. A date without an offset is ambiguous, so it is rejected instead of guessed.
 
@@ -76,7 +76,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Why.** Retrying a wrong event only delays the others. A database outage, on the other hand, passes by itself, and dead-lettering everything during a short one would create manual work. An unknown currency is treated as an error even on a lost bet, because it means the config is incomplete.
 
-**Cost.** After an outage longer than 5 minutes, or after a missing rate is added, someone has to move the messages back. They are kept unchanged, so this is safe to repeat.
+**Cost.** After an outage longer than 5 minutes, or after a missing rate is added, someone has to move the messages back. They are kept unchanged and carry their type in a header, so moving them to `tournament.bets` with the RabbitMQ console is enough, and doing it twice is harmless.
 
 ## Technology
 

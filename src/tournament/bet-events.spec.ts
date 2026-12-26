@@ -47,6 +47,9 @@ describe('bet.settled schema', () => {
     ['blank betId', { betId: ' ' }],
     ['numeric playerId', { playerId: 42 }],
     ['settledAt without an offset', { settledAt: '2026-12-26T10:00:00' }],
+    ['a NUL character, which PostgreSQL cannot store', { betId: 'a\u0000b' }],
+    ['settledAt before 1970', { settledAt: '0000-01-01T00:00:00Z' }],
+    ['an endless currency', { currency: 'X'.repeat(17) }],
     ['missing currency', { currency: undefined }],
   ])('rejects %s', (_name, override) => {
     expect(

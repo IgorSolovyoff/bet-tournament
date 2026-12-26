@@ -8,8 +8,8 @@ export const BETS_QUEUE = 'tournament.bets';
 export const BETS_RETRY_QUEUE = 'tournament.bets.retry';
 export const BETS_DEAD_LETTER_QUEUE = 'tournament.bets.dead';
 
-const INBOX_EXCHANGE = 'tournament.bets.inbox';
-const RETRY_EXCHANGE = 'tournament.bets.retry';
+export const INBOX_EXCHANGE = 'tournament.bets.inbox';
+export const RETRY_EXCHANGE = 'tournament.bets.retry';
 
 /**
  *   bets --(bet.settled, bet.rollback)--> inbox --> BETS_QUEUE --nack--> BETS_RETRY_QUEUE
@@ -18,6 +18,7 @@ const RETRY_EXCHANGE = 'tournament.bets.retry';
  *
  * A retry re-enters through the private inbox, so other consumers of `bets` never see it twice,
  * and fanout exchanges keep the original routing key, which is the event type.
+ * BETS_QUEUE itself is declared by its subscriber, which can then restore it if it disappears.
  */
 export const betsTopology = (retryDelayMs: number) =>
   ({
@@ -32,12 +33,6 @@ export const betsTopology = (retryDelayMs: number) =>
       pattern,
     })),
     queues: [
-      {
-        name: BETS_QUEUE,
-        exchange: INBOX_EXCHANGE,
-        routingKey: '',
-        options: { durable: true, deadLetterExchange: RETRY_EXCHANGE },
-      },
       {
         name: BETS_RETRY_QUEUE,
         exchange: RETRY_EXCHANGE,

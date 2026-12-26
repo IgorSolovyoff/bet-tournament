@@ -137,6 +137,17 @@ describe('ranking', () => {
 });
 
 describe('X-Player-Id', () => {
+  it('finds a player whose id is not ASCII', async () => {
+    await service.handle(['bet.settled', settled({ playerId: 'Игорь' })]);
+    // HTTP clients such as curl send the UTF-8 bytes; Node represents header bytes as latin1.
+    const header = Buffer.from('Игорь').toString('latin1');
+    expect((await service.leaderboard(header)).player).toEqual({
+      rank: 1,
+      playerId: 'Игорь',
+      points: 25,
+    });
+  });
+
   it.each([undefined, '', '   ', 'x'.repeat(129)])(
     'answers 400 when the header is %j',
     async (value) => {

@@ -104,6 +104,17 @@ export class Service {
     return response.body as Leaderboard;
   }
 
+  /** What a shovel or the management console does: the queue name becomes the routing key. */
+  replay(parked: { body: string; headers: Record<string, unknown> }) {
+    return this.amqp.publish('', BETS_QUEUE, Buffer.from(parked.body), {
+      headers: parked.headers,
+    });
+  }
+
+  deleteWorkQueue() {
+    return this.amqp.channel.deleteQueue(BETS_QUEUE);
+  }
+
   async deadLetter() {
     return vi.waitFor(
       async () => {

@@ -18,9 +18,18 @@ import {
   betRollbackSchema,
   betSettledSchema,
 } from './bet-events.js';
-import { BETS_DEAD_LETTER_QUEUE, BETS_QUEUE } from './topology.js';
+import {
+  BETS_DEAD_LETTER_QUEUE,
+  BETS_QUEUE,
+  INBOX_EXCHANGE,
+  RETRY_EXCHANGE,
+} from './topology.js';
 import { TournamentService } from './tournament.service.js';
 import { UnprocessableEventError } from './unprocessable-event.error.js';
+
+const EVENT_TYPE_HEADER = 'x-event-type';
+// amqplib cannot encode headers above 64 KB, and the reason may quote the event.
+const MAX_REASON_LENGTH = 1000;
 
 @Injectable()
 export class BetEventsConsumer implements BeforeApplicationShutdown {
@@ -34,7 +43,9 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
 
   @RabbitSubscribe({
     queue: BETS_QUEUE,
-    createQueueIfNotExists: false,
+    exchange: INBOX_EXCHANGE,
+    routingKey: '',
+    queueOptions: { durable: true, deadLetterExchange: RETRY_EXCHANGE },
     // Raw bytes: broken JSON must reach the dead letter queue the same way as any other bad event.
     deserializer: (content) => content,
   })
@@ -42,7 +53,7 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
     content: Buffer,
     message: ConsumeMessage,
   ): Promise<Nack | undefined> {
-    const type = message.fields.routingKey;
+    const type = eventType(message);
     try {
       await this.apply(type, content);
     } catch (error) {
@@ -59,8 +70,8 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
         `${type} parked after ${attempts} attempt(s): ${reason}`,
       );
       await this.park(content, {
-        'x-event-type': type,
-        'x-error': reason,
+        [EVENT_TYPE_HEADER]: type,
+        'x-error': reason.slice(0, MAX_REASON_LENGTH),
         'x-attempts': attempts,
       });
     }
@@ -106,6 +117,14 @@ function parse<T>(schema: z.ZodType<T>, content: Buffer): T {
   if (!result.success)
     throw new UnprocessableEventError(z.prettifyError(result.error));
   return result.data;
+}
+
+/** A parked event that is moved back by queue name has lost its routing key, the header still has it. */
+function eventType({ fields, properties }: ConsumeMessage): string {
+  const parkedType: unknown = properties.headers?.[EVENT_TYPE_HEADER];
+  return typeof parkedType === 'string'
+    ? parkedType.slice(0, 255)
+    : fields.routingKey;
 }
 
 /** RabbitMQ counts in `x-death` how many times each queue has rejected the message. */

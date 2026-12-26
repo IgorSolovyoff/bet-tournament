@@ -38,6 +38,42 @@ describe('events that can never be processed', () => {
   );
 });
 
+describe('parked events', () => {
+  it('are still parked when the reason would not fit into a header', async () => {
+    await service.handle([
+      'bet.settled',
+      settled({ currency: 'X'.repeat(70_000) }),
+    ]);
+    expect((await service.deadLetter()).headers['x-error']).toMatch(/currency/);
+  });
+
+  it('count once they are moved back to the work queue', async () => {
+    vi.spyOn(service.prisma, '$transaction').mockRejectedValue(
+      new Error('connection refused'),
+    );
+    await service.publish('bet.settled', settled());
+    const parked = await service.deadLetter();
+    vi.restoreAllMocks();
+
+    await service.replay(parked);
+
+    await vi.waitFor(async () =>
+      expect((await service.leaderboard()).player.points).toBe(25),
+    );
+  });
+});
+
+it('keeps consuming after the work queue is deleted', async () => {
+  await service.deleteWorkQueue();
+  await vi.waitFor(
+    async () => {
+      await service.publish('bet.settled', settled({ betId: 'after' }));
+      expect((await service.leaderboard()).player.points).toBe(25);
+    },
+    { timeout: 10_000, interval: 200 },
+  );
+});
+
 describe('temporary failures', () => {
   it('retries until the database is back', async () => {
     vi.spyOn(service.prisma, '$transaction')
