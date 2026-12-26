@@ -21,8 +21,8 @@ import { TournamentService } from './tournament.service.js';
         prefetchCount: config.prefetch,
         ...betsTopology(config.retryDelayMs),
         recoverFromBrokerCancellation: true,
-        // For errors that escape the handler, such as a failed publish to the dead letter queue.
-        // The library's default is an immediate requeue, which would spin.
+        // The consumer handles its own errors. Should one escape, the library's default is an
+        // immediate requeue, which would spin.
         defaultSubscribeErrorBehavior: MessageHandlerErrorBehavior.NACK,
       }),
     }),

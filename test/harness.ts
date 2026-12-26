@@ -104,8 +104,26 @@ export class Service {
     });
   }
 
+  closeChannel() {
+    return this.amqp.channel.close();
+  }
+
   disconnectBroker() {
     return this.amqp.close();
+  }
+
+  /** Fails the next publish that goes directly to the dead letter queue. */
+  failNextDeadLetter() {
+    const publish = this.amqp.publish.bind(this.amqp);
+    let failed = false;
+    vi.spyOn(this.amqp, 'publish').mockImplementation(
+      (exchange, routingKey, ...rest) => {
+        if (failed || routingKey !== BETS_DEAD_LETTER_QUEUE)
+          return publish(exchange, routingKey, ...rest);
+        failed = true;
+        return Promise.reject(new Error('nacked by the broker'));
+      },
+    );
   }
 
   deleteWorkQueue() {

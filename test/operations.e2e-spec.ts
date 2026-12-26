@@ -38,23 +38,51 @@ describe('health', () => {
   });
 });
 
+it('reports a lost consumer even while the connection is open', async () => {
+  await service.closeChannel();
+  await vi.waitFor(async () => {
+    const { body } = await get('/health/ready').expect(200);
+    expect(body.details.rabbitmq).toMatchObject({
+      status: 'degraded',
+      message: 'No consumer',
+    });
+  });
+});
+
 describe('metrics', () => {
   it('counts events by type and outcome', async () => {
-    const transaction = vi.spyOn(service.prisma, '$transaction');
-    transaction.mockRejectedValueOnce(new Error('connection refused'));
-    await service.publish('bet.settled', settled());
-    await vi.waitFor(async () =>
-      expect((await service.leaderboard()).player.points).toBe(25),
-    );
-    await service.handle(['bet.settled', settled({ currency: 'XXX' })]);
+    const text = async () => (await get('/metrics').expect(200)).text;
+    const count = (type: string, outcome: string, value: number) =>
+      `bet_events_total{type="${type}",outcome="${outcome}"} ${value}`;
+    expect(await text()).toContain(count('bet.settled', 'parked', 0));
 
-    const { text } = await get('/metrics').expect(200);
-    const count = (type: string, outcome: string) =>
-      `bet_events_total{type="${type}",outcome="${outcome}"} 1`;
-    expect(text).toContain(count('bet.settled', 'retried'));
-    expect(text).toContain(count('bet.settled', 'processed'));
-    expect(text).toContain(count('bet.settled', 'parked'));
-    expect(text).toContain('bet_event_duration_seconds_bucket');
+    vi.spyOn(service.prisma, '$transaction').mockRejectedValueOnce(
+      new Error('connection refused'),
+    );
+    await service.publish('bet.settled', settled());
+    // Nothing else may use the database before the consumer has met the failure.
+    await vi.waitFor(async () =>
+      expect(await text()).toContain(count('bet.settled', 'processed', 1)),
+    );
+    await service.handle(
+      ['bet.settled', settled({ currency: 'XXX' })],
+      ['bet.settled', settled()],
+    );
+
+    expect(await text()).toContain(count('bet.settled', 'retried', 1));
+    expect(await text()).toContain(count('bet.settled', 'parked', 1));
+    expect(await text()).toContain('bet_event_duration_seconds_bucket');
+  });
+
+  it('counts an event that could not be parked as retried, then parks it', async () => {
+    service.failNextDeadLetter();
+    await service.publish('bet.settled', settled({ currency: 'XXX' }));
+    await service.deadLetter();
+    await vi.waitFor(async () => {
+      const { text } = await get('/metrics');
+      expect(text).toMatch(/type="bet.settled",outcome="retried"} 1\n/);
+      expect(text).toMatch(/type="bet.settled",outcome="parked"} 1\n/);
+    });
   });
 });
 

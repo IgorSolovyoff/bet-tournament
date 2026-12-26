@@ -37,8 +37,10 @@ export class HealthController {
   /** Without the broker points stop growing, but the leaderboard can still be served. */
   private checkRabbitMq() {
     const indicator = this.indicators.check('rabbitmq');
-    return this.amqp.connected
-      ? indicator.up()
-      : indicator.degraded('Not connected');
+    if (!this.amqp.connected) return indicator.degraded('Not connected');
+    // A connection can outlive its channel, and the consumer goes with the channel.
+    if (this.amqp.consumerTags.length === 0)
+      return indicator.degraded('No consumer');
+    return indicator.up();
   }
 }

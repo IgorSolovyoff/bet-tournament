@@ -59,8 +59,7 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
     const startedAt = performance.now();
     const outcome = await this.handle(type, content, message);
     this.metrics.recordEvent(
-      // The type of a wrong event is arbitrary text, which must not create metric series.
-      type === BET_SETTLED || type === BET_ROLLBACK ? type : 'unknown',
+      type,
       outcome,
       (performance.now() - startedAt) / 1000,
     );
@@ -91,14 +90,13 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
         return 'retried';
       }
       this.logger.error(
-        `${type} parked after ${attempts} attempt(s): ${reason}`,
+        `${type} given up after ${attempts} attempt(s): ${reason}`,
       );
-      await this.park(content, {
+      return this.park(content, {
         [EVENT_TYPE_HEADER]: type,
         'x-error': reason.slice(0, MAX_REASON_LENGTH),
         'x-attempts': attempts,
       });
-      return 'parked';
     }
   }
 
@@ -113,15 +111,24 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
     }
   }
 
-  /** Resolves on the broker's confirm, so the original is acknowledged only once the copy is safe. */
+  /**
+   * Waits for the broker's confirm, so the original is acknowledged only once the copy is safe.
+   * Without it the original takes another round through the retry queue.
+   */
   private async park(
     content: Buffer,
     headers: Record<string, unknown>,
-  ): Promise<void> {
-    await this.amqp.publish('', BETS_DEAD_LETTER_QUEUE, content, {
-      persistent: true,
-      headers,
-    });
+  ): Promise<EventOutcome> {
+    try {
+      await this.amqp.publish('', BETS_DEAD_LETTER_QUEUE, content, {
+        persistent: true,
+        headers,
+      });
+      return 'parked';
+    } catch (error) {
+      this.logger.error(`Parking failed, will retry: ${String(error)}`);
+      return 'retried';
+    }
   }
 }
 

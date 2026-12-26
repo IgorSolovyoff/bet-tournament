@@ -6,7 +6,12 @@ import {
   Registry,
 } from '@prometheus-io/client';
 
-export type EventOutcome = 'processed' | 'retried' | 'parked';
+import { BET_ROLLBACK, BET_SETTLED } from '../tournament/bet-events.js';
+
+const OUTCOMES = ['processed', 'retried', 'parked'] as const;
+export type EventOutcome = (typeof OUTCOMES)[number];
+
+const TYPES: readonly string[] = [BET_SETTLED, BET_ROLLBACK, 'unknown'];
 
 /** Queue depths are not here: RabbitMQ exports them itself on port 15692. */
 @Injectable()
@@ -30,9 +35,14 @@ export class Metrics {
 
   constructor() {
     collectDefaultMetrics({ register: this.registry });
+    // Prometheus sees an increase only in a series that already exists, so start them all at zero.
+    for (const type of TYPES)
+      for (const outcome of OUTCOMES) this.events.inc({ type, outcome }, 0);
   }
 
-  recordEvent(type: string, outcome: EventOutcome, seconds: number): void {
+  recordEvent(eventType: string, outcome: EventOutcome, seconds: number): void {
+    // The type of a wrong event is arbitrary text, which must not create series.
+    const type = TYPES.includes(eventType) ? eventType : 'unknown';
     this.events.inc({ type, outcome });
     this.duration.observe({ type }, seconds);
   }
