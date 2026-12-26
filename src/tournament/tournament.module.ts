@@ -1,0 +1,29 @@
+import {
+  MessageHandlerErrorBehavior,
+  RabbitMQModule,
+} from '@golevelup/nestjs-rabbitmq';
+import { Module } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../config.js';
+import { PrismaModule } from '../prisma/prisma.module.js';
+import { BetEventsConsumer } from './bet-events.consumer.js';
+import { betsTopology } from './topology.js';
+import { TournamentService } from './tournament.service.js';
+
+@Module({
+  imports: [
+    PrismaModule,
+    RabbitMQModule.forRootAsync({
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => ({
+        uri: config.rabbitmqUrl,
+        prefetchCount: config.prefetch,
+        ...betsTopology(config.retryDelayMs),
+        // For errors that escape the handler, such as a failed publish to the dead letter queue.
+        // The library's default is an immediate requeue, which would spin.
+        defaultSubscribeErrorBehavior: MessageHandlerErrorBehavior.NACK,
+      }),
+    }),
+  ],
+  providers: [TournamentService, BetEventsConsumer],
+})
+export class TournamentModule {}

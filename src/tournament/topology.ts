@@ -1,0 +1,53 @@
+import type { RabbitMQConfig } from '@golevelup/nestjs-rabbitmq';
+import { BET_ROLLBACK, BET_SETTLED } from './bet-events.js';
+
+/** The exchange that producers publish to. Everything below it belongs to this service. */
+export const BETS_EXCHANGE = 'bets';
+
+export const BETS_QUEUE = 'tournament.bets';
+export const BETS_RETRY_QUEUE = 'tournament.bets.retry';
+export const BETS_DEAD_LETTER_QUEUE = 'tournament.bets.dead';
+
+const INBOX_EXCHANGE = 'tournament.bets.inbox';
+const RETRY_EXCHANGE = 'tournament.bets.retry';
+
+/**
+ *   bets --(bet.settled, bet.rollback)--> inbox --> BETS_QUEUE --nack--> BETS_RETRY_QUEUE
+ *                                           ^                                  |
+ *                                           '-------- after retryDelayMs ------'
+ *
+ * A retry re-enters through the private inbox, so other consumers of `bets` never see it twice,
+ * and fanout exchanges keep the original routing key, which is the event type.
+ */
+export const betsTopology = (retryDelayMs: number) =>
+  ({
+    exchanges: [
+      { name: BETS_EXCHANGE, type: 'topic', options: { durable: true } },
+      { name: INBOX_EXCHANGE, type: 'fanout', options: { durable: true } },
+      { name: RETRY_EXCHANGE, type: 'fanout', options: { durable: true } },
+    ],
+    exchangeBindings: [BET_SETTLED, BET_ROLLBACK].map((pattern) => ({
+      source: BETS_EXCHANGE,
+      destination: INBOX_EXCHANGE,
+      pattern,
+    })),
+    queues: [
+      {
+        name: BETS_QUEUE,
+        exchange: INBOX_EXCHANGE,
+        routingKey: '',
+        options: { durable: true, deadLetterExchange: RETRY_EXCHANGE },
+      },
+      {
+        name: BETS_RETRY_QUEUE,
+        exchange: RETRY_EXCHANGE,
+        routingKey: '',
+        options: {
+          durable: true,
+          messageTtl: retryDelayMs,
+          deadLetterExchange: INBOX_EXCHANGE,
+        },
+      },
+      { name: BETS_DEAD_LETTER_QUEUE, options: { durable: true } },
+    ],
+  }) satisfies Partial<RabbitMQConfig>;

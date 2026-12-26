@@ -1,0 +1,42 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Explicit, because otherwise they are guessed from tsconfig.json, which is absent at install time in Docker.
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Ledger of bets, one row per betId. The primary key is what makes scoring idempotent.
+/// A rollback that arrives before its settlement is stored as a row with only `id` and `rolledBackAt`.
+model Bet {
+  id           String    @id
+  playerId     String?   @map("player_id")
+  currency     String?
+  stake        Decimal?  @db.Decimal(38, 18)
+  winAmount    Decimal?  @map("win_amount") @db.Decimal(38, 18)
+  settledAt    DateTime? @map("settled_at") @db.Timestamptz(3)
+  /// Rate used for this bet, kept so that every award can be explained after the config changes.
+  usdRate      Decimal?  @map("usd_rate") @db.Decimal(38, 18)
+  points       BigInt    @default(0)
+  rolledBackAt DateTime? @map("rolled_back_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([playerId, settledAt])
+  @@map("bets")
+}
+
+/// Running total per player, always updated in the same transaction as the ledger.
+model PlayerScore {
+  playerId     String    @id @map("player_id")
+  points       BigInt
+  /// `settledAt` of the latest bet that still counts, i.e. when the current total was reached.
+  lastScoredAt DateTime? @map("last_scored_at") @db.Timestamptz(3)
+
+  /// Leaderboard order.
+  @@index([points(sort: Desc), lastScoredAt, playerId])
+  @@map("player_scores")
+}

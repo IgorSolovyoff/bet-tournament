@@ -1,0 +1,57 @@
+# Host ports 5433, 5673 and 15673 leave the defaults free for a local PostgreSQL or RabbitMQ.
+x-app: &app
+  build: .
+  image: bet-tournament
+  environment:
+    DATABASE_URL: postgresql://tournament:tournament@postgres:5432/tournament
+    RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tournament
+      POSTGRES_PASSWORD: tournament
+      POSTGRES_DB: tournament
+    ports: ['127.0.0.1:5433:5432']
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      # Over TCP: the socket answers during first-time init, before the server is really up.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, tournament]
+      interval: 2s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    # Data is stored under the node name, which contains the hostname.
+    hostname: rabbitmq
+    ports: ['127.0.0.1:5673:5672', '127.0.0.1:15673:15672']
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 5s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: [npx, prisma, migrate, deploy]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app:
+    <<: *app
+    ports: ['127.0.0.1:${PORT:-3000}:3000']
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+
+  producer:
+    <<: *app
+    profiles: [producer]
+    entrypoint: [node, dist/producer/main.js]
+    command: [scenario]
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
