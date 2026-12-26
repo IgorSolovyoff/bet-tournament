@@ -1,6 +1,5 @@
 import { parseArgs } from 'node:util';
-import { connect } from 'amqplib';
-import { BETS_EXCHANGE } from '../tournament/topology.js';
+import { publishAll } from './publish.js';
 import { randomEvents } from './random.js';
 import { scenario } from './scenario.js';
 
@@ -35,26 +34,10 @@ if (!events || !url) {
   process.exit(1);
 }
 
-const connection = await connect(url);
-const channel = await connection.createConfirmChannel();
-await channel.assertExchange(BETS_EXCHANGE, 'topic', { durable: true });
-
-// `mandatory` makes the broker return events that no queue is bound for instead of dropping them.
-let unrouted = 0;
-channel.on('return', () => unrouted++);
-for (const { type, payload } of events)
-  channel.publish(BETS_EXCHANGE, type, Buffer.from(payload), {
-    persistent: true,
-    mandatory: true,
-    contentType: 'application/json',
-  });
-await channel.waitForConfirms();
-await connection.close();
-
-if (unrouted > 0) {
-  console.error(
-    `${unrouted} events had no queue to go to. Start the service first, it declares the queues.`,
-  );
+try {
+  await publishAll(url, events);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 }
 console.log(`Published ${events.length} events.`);

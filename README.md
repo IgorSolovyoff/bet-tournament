@@ -13,7 +13,7 @@ The reasoning behind each rule is in [DECISIONS.md](DECISIONS.md).
 You need Docker.
 
 ```bash
-docker compose up -d --build app
+docker compose up -d --build --wait app
 docker compose run --rm producer scenario
 curl -s localhost:3000/leaderboard -H 'X-Player-Id: alice'
 ```
@@ -28,9 +28,11 @@ docker compose run --rm producer random --count 5000 --players 200
 
 The RabbitMQ console is at <http://localhost:15673> (guest / guest). `docker compose down -v` removes everything, data included.
 
-If port 3000 is taken, start with `PORT=3100 docker compose up -d --build app`.
+If port 3000 is taken, start with `PORT=3100 docker compose up -d --build --wait app`.
 
 ## API
+
+Swagger UI is at <http://localhost:3000/docs>, the OpenAPI document at `/docs-json`.
 
 ### `GET /leaderboard`
 
@@ -82,6 +84,27 @@ flowchart LR
 - **`player_scores`** is the running total, updated in the same transaction. An index in leaderboard order serves the top 100.
 - **Messages** are acknowledged only after the transaction commits, or after the broker confirms the copy in the dead letter queue. That copy carries the headers `x-event-type`, `x-error` and `x-attempts`.
 
+## Operations
+
+| Endpoint            | Answer                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /health/live`  | 200 while the process runs                                                                                          |
+| `GET /health/ready` | 503 without the database; 200 with `status: degraded` without RabbitMQ, because the leaderboard can still be served |
+| `GET /metrics`      | Prometheus: `bet_events_total{type,outcome}`, `bet_event_duration_seconds{type}`, and Node.js process metrics       |
+
+`outcome` is `processed`, `retried` or `parked`. Alert on any increase of `parked`: each one is an event that needs a person.
+
+### Load
+
+One instance with the default configuration, everything in Docker on one MacBook (Apple M4 Pro), measured with `npm run bench -- --bets 20000`:
+
+| Measurement                                    | Result                                 |
+| ---------------------------------------------- | -------------------------------------- |
+| Burst of 24,047 events (20,000 bets)           | 3,947 events/s                         |
+| `GET /leaderboard`, 50 connections, 10 seconds | 2,709 requests/s, p50 18 ms, p99 26 ms |
+
+This is one run on one machine, meant to show the order of magnitude.
+
 ## Configuration
 
 Rates are in [config/usd-rates.json](config/usd-rates.json): the USD value of one unit of each currency. Environment variables and their defaults are in [.env.example](.env.example). The service refuses to start on an invalid configuration.
@@ -98,9 +121,10 @@ npm run db:migrate
 npm run start:dev
 ```
 
-| Command            | What it does                                                         |
-| ------------------ | -------------------------------------------------------------------- |
-| `npm test`         | Unit tests: points, event schemas, configuration                     |
-| `npm run test:e2e` | Events in, HTTP out, against real RabbitMQ and PostgreSQL containers |
-| `npm run check`    | Formatting, lint, types and all tests                                |
-| `npm run produce`  | The producer without Docker, after `npm run build`                   |
+| Command            | What it does                                                            |
+| ------------------ | ----------------------------------------------------------------------- |
+| `npm test`         | Unit tests: points, event schemas, configuration                        |
+| `npm run test:e2e` | Events in, HTTP out, against real RabbitMQ and PostgreSQL containers    |
+| `npm run check`    | Formatting, lint, types and all tests                                   |
+| `npm run bench`    | Load test of a running service, after `npm run build`. Adds random bets |
+| `npm run produce`  | The producer without Docker, after `npm run build`                      |

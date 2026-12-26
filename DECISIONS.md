@@ -109,3 +109,17 @@ The questions the assignment left open, what was decided and why. Each one names
 **Decision.** One application with two modules that share only the database.
 
 **Why.** It is the smallest thing that works. Neither module imports the other, so they can be split into two deployments when their load differs.
+
+## Operations
+
+### 15. Is the service ready when RabbitMQ is down?
+
+**Decision.** Yes, but `degraded`. Without the database it is not ready.
+
+**Why.** Taking an instance out of rotation helps only if it cannot answer. Without the broker the leaderboard is merely not moving, and removing every instance would turn a delay into an outage. Liveness checks nothing external, because a restart does not repair a database.
+
+### 16. Which metrics?
+
+**Decision.** Deliveries by type and outcome, and their duration. Queue depth is left to RabbitMQ's own Prometheus endpoint.
+
+**Why.** These show the three things that go wrong: events that need a person (`parked`), an unstable dependency (`retried`) and slow processing. An unknown event type is recorded as `unknown`, so that a broken producer cannot create endless series. `/metrics` and `/docs` have no authentication, so they should not be exposed by the public gateway.

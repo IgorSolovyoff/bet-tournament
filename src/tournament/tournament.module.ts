@@ -4,6 +4,7 @@ import {
 } from '@golevelup/nestjs-rabbitmq';
 import { Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config.js';
+import { MetricsModule } from '../metrics/metrics.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { BetEventsConsumer } from './bet-events.consumer.js';
 import { betsTopology } from './topology.js';
@@ -12,6 +13,7 @@ import { TournamentService } from './tournament.service.js';
 @Module({
   imports: [
     PrismaModule,
+    MetricsModule,
     RabbitMQModule.forRootAsync({
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) => ({
@@ -26,5 +28,6 @@ import { TournamentService } from './tournament.service.js';
     }),
   ],
   providers: [TournamentService, BetEventsConsumer],
+  exports: [RabbitMQModule],
 })
 export class TournamentModule {}

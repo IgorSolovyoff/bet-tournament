@@ -6,7 +6,9 @@ import { Decimal } from 'decimal.js';
 import request from 'supertest';
 import { expect, inject, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import type { Leaderboard } from '../src/leaderboard/leaderboard.dto.js';
 import { APP_CONFIG, type AppConfig } from '../src/config.js';
+import { setupOpenApi } from '../src/openapi.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
   BETS_DEAD_LETTER_QUEUE,
@@ -14,16 +16,6 @@ import {
   BETS_QUEUE,
   BETS_RETRY_QUEUE,
 } from '../src/tournament/topology.js';
-
-export interface Standing {
-  rank: number | null;
-  playerId: string;
-  points: number;
-}
-export interface Leaderboard {
-  top: Standing[];
-  player: Standing;
-}
 
 export const settled = (override: Record<string, unknown> = {}) => ({
   betId: randomUUID(),
@@ -63,6 +55,7 @@ export class Service {
       .useValue(config)
       .compile();
     const app = module.createNestApplication({ logger: false });
+    setupOpenApi(app);
     await app.init();
     return new Service(app, app.get(PrismaService), app.get(AmqpConnection));
   }
@@ -109,6 +102,10 @@ export class Service {
     return this.amqp.publish('', BETS_QUEUE, Buffer.from(parked.body), {
       headers: parked.headers,
     });
+  }
+
+  disconnectBroker() {
+    return this.amqp.close();
   }
 
   deleteWorkQueue() {

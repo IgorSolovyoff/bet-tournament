@@ -12,6 +12,7 @@ import {
 import type { ConsumeMessage } from 'amqplib';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config.js';
+import { type EventOutcome, Metrics } from '../metrics/metrics.js';
 import {
   BET_ROLLBACK,
   BET_SETTLED,
@@ -38,6 +39,7 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
   constructor(
     private readonly tournament: TournamentService,
     private readonly amqp: AmqpConnection,
+    private readonly metrics: Metrics,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -54,8 +56,30 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
     message: ConsumeMessage,
   ): Promise<Nack | undefined> {
     const type = eventType(message);
+    const startedAt = performance.now();
+    const outcome = await this.handle(type, content, message);
+    this.metrics.recordEvent(
+      // The type of a wrong event is arbitrary text, which must not create metric series.
+      type === BET_SETTLED || type === BET_ROLLBACK ? type : 'unknown',
+      outcome,
+      (performance.now() - startedAt) / 1000,
+    );
+    return outcome === 'retried' ? new Nack() : undefined;
+  }
+
+  /** Stops consuming and waits for the events in progress while the database is still connected. */
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.amqp.close();
+  }
+
+  private async handle(
+    type: string,
+    content: Buffer,
+    message: ConsumeMessage,
+  ): Promise<EventOutcome> {
     try {
       await this.apply(type, content);
+      return 'processed';
     } catch (error) {
       const attempts = previousRejections(message) + 1;
       const reason = error instanceof Error ? error.message : String(error);
@@ -64,7 +88,7 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
         attempts <= this.config.retryLimit
       ) {
         this.logger.warn(`${type} failed, attempt ${attempts}: ${reason}`);
-        return new Nack();
+        return 'retried';
       }
       this.logger.error(
         `${type} parked after ${attempts} attempt(s): ${reason}`,
@@ -74,13 +98,8 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
         'x-error': reason.slice(0, MAX_REASON_LENGTH),
         'x-attempts': attempts,
       });
+      return 'parked';
     }
-    return undefined;
-  }
-
-  /** Stops consuming and waits for the events in progress while the database is still connected. */
-  async beforeApplicationShutdown(): Promise<void> {
-    await this.amqp.close();
   }
 
   private apply(type: string, content: Buffer): Promise<void> {

@@ -42,6 +42,10 @@ services:
     <<: *app
     ports: ['127.0.0.1:${PORT:-3000}:3000']
     restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:3000/health/ready]
+      interval: 2s
+      retries: 30
     depends_on:
       migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }

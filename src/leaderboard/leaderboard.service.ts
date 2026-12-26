@@ -1,19 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { Leaderboard } from './leaderboard.dto.js';
 
 const TOP_SIZE = 100;
-
-export interface Standing {
-  /** Null until the player has points. */
-  rank: number | null;
-  playerId: string;
-  points: number;
-}
-
-export interface Leaderboard {
-  top: Standing[];
-  player: Standing;
-}
 
 /** More points first, then whoever reached the total earlier, then playerId, so every rank is unique. */
 @Injectable()

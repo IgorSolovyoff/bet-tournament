@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The end-to-end tests start PostgreSQL and RabbitMQ in containers.
+      - run: npm run check
+      - run: npm audit --omit=dev --audit-level=high
+
+  smoke:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait app
+      - run: docker compose run --rm producer scenario
+      - name: The scenario ends in the expected standings
+        run: |
+          expected='["bob:108","carol:100","alice:100"]'
+          for _ in $(seq 20); do
+            actual=$(curl -fsS localhost:3000/leaderboard -H 'X-Player-Id: alice' | jq -c '[.top[] | "\(.playerId):\(.points)"]')
+            [ "$actual" = "$expected" ] && exit 0
+            sleep 1
+          done
+          echo "Expected $expected, got $actual"
+          exit 1
+      - if: failure()
+        run: docker compose logs
