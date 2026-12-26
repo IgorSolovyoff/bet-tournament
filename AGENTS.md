@@ -1,0 +1,34 @@
+# AGENTS.md
+
+Betting tournament service: bet events come in from RabbitMQ, a leaderboard goes out over HTTP. NestJS 12, Prisma 7, PostgreSQL, ESM.
+
+Read [DECISIONS.md](DECISIONS.md) before changing a business rule, the event contract or the retry policy. A change to one of them updates its entry in the same commit.
+
+## Checks
+
+A change is done when `npm run check` passes. It needs a running Docker, because the end-to-end tests start their own PostgreSQL and RabbitMQ.
+
+One end-to-end file: `npx vitest run --project e2e delivery`.
+
+## Invariants
+
+- **The ledger and the totals agree.** `bets` and `player_scores` change in one transaction, and for every player `player_scores.points` equals the sum of `points` over their bets that are not rolled back.
+- **Handlers commute.** `settle` and `rollback` give the same standings for any order, repetition or parallelism. New state must keep this true; extend `test/concurrency.e2e-spec.ts` with it.
+- **Locks go bet first, player second.** The opposite order can deadlock.
+- **Money is `Decimal`, points are `bigint`.** `number` appears only in the HTTP response.
+- **An event is acknowledged after its effect is durable**: the commit, or the broker's confirm for the dead letter queue.
+- **`UnprocessableEventError` means a retry cannot help.** Throw it for a wrong event. Every other error is retried.
+
+## Tests
+
+End-to-end tests publish events and read `GET /leaderboard`, through `Service` in `test/harness.ts`. `Service.handle()` returns once its events are processed, which relies on `prefetch: 1`. With a higher prefetch, poll with `vi.waitFor`.
+
+Pure logic, such as points and schemas, has unit tests next to the code.
+
+## Gotchas
+
+- `src/generated/prisma` is generated. After editing `prisma/schema.prisma` run `npx prisma generate` and add a migration.
+- `prisma` and `@prisma/client` stay on 7. The `latest` tag of `prisma` is 8, which has no `migrate deploy`.
+- RabbitMQ refuses to redeclare a queue with other arguments. After changing `RETRY_DELAY_MS`, delete `tournament.bets.retry` once it is empty.
+- `@golevelup/nestjs-rabbitmq` registers handlers for only one application per process, so a test cannot run two consuming services at once.
+- On shutdown the consumer drains in `beforeApplicationShutdown`, and Prisma disconnects later, in `onApplicationShutdown`. Moving Prisma to `onModuleDestroy` breaks events in progress.

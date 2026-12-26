@@ -1,0 +1,106 @@
+# Bet Tournament
+
+A NestJS service that turns bet events from RabbitMQ into tournament points and serves a leaderboard from PostgreSQL.
+
+- 1 point for every whole USD paid out on a winning bet, converted at the rate from the config.
+- `bet.rollback` takes back exactly what the bet earned.
+- Duplicated, reordered and concurrent events lead to the same standings.
+
+The reasoning behind each rule is in [DECISIONS.md](DECISIONS.md).
+
+## Run it
+
+You need Docker.
+
+```bash
+docker compose up -d --build app
+docker compose run --rm producer scenario
+curl -s localhost:3000/leaderboard -H 'X-Player-Id: alice'
+```
+
+The scenario sends a duplicate, a refund, a rollback, a rollback that arrives before its bet, an unknown currency and broken JSON, then prints the standings to expect. Its bet ids are fixed, so running it again changes nothing.
+
+For a larger random stream:
+
+```bash
+docker compose run --rm producer random --count 5000 --players 200
+```
+
+The RabbitMQ console is at <http://localhost:15673> (guest / guest). `docker compose down -v` removes everything, data included.
+
+If port 3000 is taken, start with `PORT=3100 docker compose up -d --build app`.
+
+## API
+
+### `GET /leaderboard`
+
+| Header        | Required | Meaning                             |
+| ------------- | -------- | ----------------------------------- |
+| `X-Player-Id` | yes      | The player whose position to return |
+
+```json
+{
+  "top": [
+    { "rank": 1, "playerId": "bob", "points": 108 },
+    { "rank": 2, "playerId": "carol", "points": 100 },
+    { "rank": 3, "playerId": "alice", "points": 100 }
+  ],
+  "player": { "rank": 3, "playerId": "alice", "points": 100 }
+}
+```
+
+`top` holds up to 100 players. `player.rank` is `null` while the player has no points. A missing or blank header gives 400.
+
+## Events
+
+Publish to the topic exchange `bets` with the event type as the routing key.
+
+| Routing key    | Payload                                                      |
+| -------------- | ------------------------------------------------------------ |
+| `bet.settled`  | `{ betId, playerId, currency, stake, winAmount, settledAt }` |
+| `bet.rollback` | The same schema; only `betId` is read                        |
+
+- `stake` and `winAmount` are in major units (`25.5` is 25 dollars 50 cents), as a JSON number or a decimal string. Prefer strings for more than 15 significant digits, because JSON numbers lose precision beyond that.
+- `winAmount` is the whole payout, the returned stake included.
+- `settledAt` is ISO 8601 with an offset, such as `2026-12-26T10:00:00Z`.
+
+## How it works
+
+```mermaid
+flowchart LR
+  P[Producer] -->|bet.settled, bet.rollback| X((bets))
+  X --> I((inbox)) --> Q[tournament.bets]
+  Q --> C[Consumer]
+  C -->|one transaction| DB[(bets + player_scores)]
+  C -->|temporary failure| R[tournament.bets.retry]
+  R -->|after RETRY_DELAY_MS| I
+  C -->|bad event or retries spent| D[tournament.bets.dead]
+  DB --> A[GET /leaderboard]
+```
+
+- **`bets`** is the ledger, one row per `betId`, with the rate and the points it was given. Its primary key makes scoring idempotent.
+- **`player_scores`** is the running total, updated in the same transaction. An index in leaderboard order serves the top 100.
+- **Messages** are acknowledged only after the transaction commits, or after the broker confirms the copy in the dead letter queue. That copy carries the headers `x-event-type`, `x-error` and `x-attempts`.
+
+## Configuration
+
+Rates are in [config/usd-rates.json](config/usd-rates.json): the USD value of one unit of each currency. Environment variables and their defaults are in [.env.example](.env.example). The service refuses to start on an invalid configuration.
+
+## Development
+
+You need Node.js 22.12 or newer and Docker.
+
+```bash
+npm install
+cp .env.example .env
+docker compose up -d postgres rabbitmq
+npm run db:migrate
+npm run start:dev
+```
+
+| Command            | What it does                                                         |
+| ------------------ | -------------------------------------------------------------------- |
+| `npm test`         | Unit tests: points, event schemas, configuration                     |
+| `npm run test:e2e` | Events in, HTTP out, against real RabbitMQ and PostgreSQL containers |
+| `npm run check`    | Formatting, lint, types and all tests                                |
+| `npm run produce`  | The producer without Docker, after `npm run build`                   |

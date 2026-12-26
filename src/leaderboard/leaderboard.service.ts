@@ -35,11 +35,14 @@ export class LeaderboardService {
         const player = await tx.playerScore.findUnique({
           where: { playerId, points: { gt: 0 } },
         });
-        // ponytail: COUNT walks the index up to the player, O(rank). Cache ranks at millions of players.
+        // ponytail: counts every player ahead, so the cost grows with the rank (about 20 ms in the
+        // middle of a million players). Cache or approximate deep ranks if that becomes too slow.
         const ahead =
           player &&
           (await tx.playerScore.count({
             where: {
+              // Implied by the OR below, spelled out so that PostgreSQL can use the index range.
+              points: { gte: player.points },
               OR: [
                 { points: { gt: player.points } },
                 {

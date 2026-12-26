@@ -16,11 +16,18 @@ const { positionals, values } = parseArgs({
   },
 });
 
+const positive = (value: string) => {
+  const number = Number(value);
+  if (Number.isInteger(number) && number > 0) return number;
+  console.error(`Expected a positive integer, got "${value}"`);
+  process.exit(1);
+};
+
 const events =
   positionals[0] === 'scenario'
     ? scenario.events
     : positionals[0] === 'random'
-      ? randomEvents(Number(values.count), Number(values.players))
+      ? randomEvents(positive(values.count), positive(values.players))
       : undefined;
 const url = process.env.RABBITMQ_URL;
 if (!events || !url) {

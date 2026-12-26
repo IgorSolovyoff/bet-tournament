@@ -1,0 +1,111 @@
+# Decisions
+
+The questions the assignment left open, what was decided and why. Each one names what would change the answer.
+
+## Rules of the tournament
+
+### 1. What is "1 USD of a won bet": the payout, the profit or the stake?
+
+**Decision.** The payout, `winAmount`, and only when `winAmount > stake`.
+
+**Why.** `winAmount` is the closest match to the wording. But a payout is not always a win: a voided bet returns the stake, and `winAmount` then equals `stake`. Without the condition, players would earn points by betting on matches that get cancelled. A partial refund (`winAmount < stake`) is not a win either.
+
+**Cost.** There is a step at the boundary: a 10 USD bet that pays 10.01 earns 10 points, and one that pays 10.00 earns none. Scoring the profit (`winAmount - stake`) would remove the step, but the assignment does not describe that formula.
+
+### 2. What happens to a fraction of a dollar?
+
+**Decision.** Round down per bet, after conversion: 10.99 USD gives 10 points.
+
+**Why.** "For every 1 USD" means whole dollars. Rounding per bet makes every award an integer that a rollback can return exactly, and each one can be explained on its own.
+
+**Cost.** Many wins under 1 USD add up to nothing. Rounding the player's sum would fix that, but one rollback could then change the total by a different number than its bet added.
+
+### 3. What if the rate changes?
+
+**Decision.** The rate is applied once, when the event is processed, and stored with the bet. Rates are read at startup. Old bets are not recalculated.
+
+**Why.** A leaderboard that moves without new bets looks broken. The stored rate makes each award auditable.
+
+**Cost.** A retry or a late delivery after a rate change uses the new rate. Using the rate at `settledAt` needs a history of rates, which a config file does not have.
+
+### 4. What does `bet.rollback` look like, and what if it comes first?
+
+**Decision.** The same schema is accepted, but only `betId` is read. A rollback is final. If it comes before `bet.settled`, it is remembered, and the settlement then earns nothing.
+
+**Why.** The assignment gives one schema for all events, and the ledger already knows the rest. RabbitMQ does not guarantee order between parallel consumers or after a retry, so an early rollback is normal and not an error. Dropping it would leave points for a cancelled bet forever.
+
+**Cost.** A rollback with a mistyped `betId` leaves a row that nothing will ever match.
+
+### 5. What if the same bet is settled twice?
+
+**Decision.** The first version counts. An exact repeat is ignored. A repeat with other values is ignored and logged as a warning.
+
+**Why.** Delivery is at least once, so repeats are expected. The events carry no version, so there is no reliable way to tell a correction from a stale copy.
+
+**Would change if** the producer started to correct settlements. That needs a version field or a separate event.
+
+### 6. Who is higher when points are equal?
+
+**Decision.** Whoever reached the total earlier, judged by the `settledAt` of the player's latest bet that still counts, then `playerId`. Every rank is unique.
+
+**Why.** Prizes need unique places. `settledAt` depends on the game, while the processing time depends on queue delays. After a rollback the time is found again among the remaining bets, so the result does not depend on the order of events.
+
+### 7. Does the tournament have a start and an end?
+
+**Decision.** Not in this version. There is one tournament that is always open.
+
+**Why.** The assignment does not mention dates. `settledAt` is stored for every bet, so a period can be added and applied to past data.
+
+### 8. What if `X-Player-Id` is missing, or the player is unknown?
+
+**Decision.** A missing or blank header gives 400. A player without points gets the top and `rank: null, points: 0`.
+
+**Why.** The assignment makes the player's position part of the response, so a request without a player is a client error. A player who has not won yet is an ordinary case, not a 404. The header is trusted: authentication is expected to happen in front of the service.
+
+## The data contract
+
+### 9. In what form do amounts and dates come?
+
+**Decision.** Amounts are in major units, a JSON number or a decimal string, not negative, with up to 15 integer and 18 fraction digits. All arithmetic is decimal. `settledAt` is ISO 8601 with an offset. Identifiers are strings of up to 128 characters.
+
+**Why.** The schema has no types. Accepting both forms of an amount costs little and avoids rejecting a reasonable producer. Binary floats would lose points: `0.29 * 100` is 28.999999999999996. A date without an offset is ambiguous, so it is rejected instead of guessed.
+
+### 10. What happens to an event that cannot be processed?
+
+**Decision.** Events that are wrong in themselves (broken JSON, invalid fields, unknown currency) go straight to the dead letter queue with the reason. Any other failure is retried every 5 seconds for 5 minutes, then goes there too.
+
+**Why.** Retrying a wrong event only delays the others. A database outage, on the other hand, passes by itself, and dead-lettering everything during a short one would create manual work. An unknown currency is treated as an error even on a lost bet, because it means the config is incomplete.
+
+**Cost.** After an outage longer than 5 minutes, or after a missing rate is added, someone has to move the messages back. They are kept unchanged, so this is safe to repeat.
+
+## Technology
+
+### 11. How is the leaderboard computed?
+
+**Decision.** A table of totals, updated in the same transaction as the ledger of bets.
+
+**Why.** Summing all bets on every request gets slower as the tournament goes on. Redis sorted sets give fast ranks but add a second store that can disagree with the first. With one transaction, the total always matches the ledger.
+
+**Measured** on 1,000,000 players on a laptop: the top 100 takes under 1 ms from the index. The rank is a count of the players ahead, about 20 ms for a player in the middle.
+
+**Would change if** ranks were requested very often for millions of players. A short cache comes first, Redis after that.
+
+### 12. How is it kept correct when events are processed in parallel?
+
+**Decision.** `INSERT ... ON CONFLICT DO NOTHING` on `betId` decides who counts the bet. Totals change through atomic updates. A rollback locks the player's row before it looks for the latest remaining bet. Locks are always taken in the order bet, then player.
+
+**Why.** This works for any number of consumers and instances, without depending on message order. The end-to-end tests cover it: one sends 400 bets with duplicates and rollbacks in random order, another races rollbacks against newer wins. Removing the lock makes the second one fail.
+
+### 13. Why Prisma 7 and not 8?
+
+**Decision.** Prisma 7.10.
+
+**Why.** Prisma 8.0.1 was published four days before this was written, with a different migration workflow, and the NestJS documentation still recommends 7. The places Prisma cannot express, an upsert with `GREATEST` and `SELECT ... FOR UPDATE`, are two short parameterized queries.
+
+`package.json` overrides `effect` and `mysql2`, which only the Prisma CLI uses, with versions that fix known vulnerabilities.
+
+### 14. Why one process for the consumer and the API?
+
+**Decision.** One application with two modules that share only the database.
+
+**Why.** It is the smallest thing that works. Neither module imports the other, so they can be split into two deployments when their load differs.
