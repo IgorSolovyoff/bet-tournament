@@ -110,15 +110,25 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Why.** It is the smallest thing that works. Neither module imports the other, so they can be split into two deployments when their load differs.
 
-## Operations
+## Beyond the assignment
 
-### 15. Is the service ready when RabbitMQ is down?
+### 15. What was added on top of the assignment, and why these three?
+
+**Decision.** Once the core worked, three improvements were added. None of them changes the rules, the event contract or the leaderboard response.
+
+1. **CI in GitHub Actions.** Every push to `main` and every pull request runs formatting, lint, types and all tests, then builds the Docker image and checks the result of the producer's scenario. The image is checked separately because it can break while the tests pass: the first build of this one did not start, as the Prisma client was generated differently inside Docker.
+2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 16 and 17.
+3. **OpenAPI and a load test.** The document is generated from the code that serves the request, so a client does not have to rely on the README. The load test replaces a guess about capacity with a number that anyone can measure again with `npm run bench`.
+
+**Left out.** A tournament period, because it changes the rules and the assignment does not mention dates (decision 7).
+
+### 16. Is the service ready when RabbitMQ is down?
 
 **Decision.** Yes, but `degraded`. Without the database it is not ready.
 
 **Why.** Taking an instance out of rotation helps only if it cannot answer. Without the broker the leaderboard is merely not moving, and removing every instance would turn a delay into an outage. Liveness checks nothing external, because a restart does not repair a database.
 
-### 16. Which metrics?
+### 17. Which metrics?
 
 **Decision.** Deliveries by type and outcome, and their duration. Queue depth is left to RabbitMQ's own Prometheus endpoint.
 
