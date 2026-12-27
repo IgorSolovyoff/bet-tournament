@@ -54,6 +54,18 @@ services:
       migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
+  # A page for trying the service by hand. One origin for the page, the service and the RabbitMQ API,
+  # so that neither of them has to allow cross-origin requests.
+  ui:
+    image: nginx:stable-alpine
+    ports: ["127.0.0.1:${UI_PORT:-3001}:80"]
+    volumes: ["./ui:/usr/share/nginx/html:ro"]
+    configs:
+      - source: ui-nginx
+        target: /etc/nginx/conf.d/default.conf
+    depends_on:
+      app: { condition: service_healthy }
+
   producer:
     <<: *app
     profiles: [producer]
@@ -63,6 +75,19 @@ services:
 configs:
   rabbitmq-plugins:
     content: "[rabbitmq_management,rabbitmq_prometheus,rabbitmq_shovel,rabbitmq_shovel_management]."
+  ui-nginx:
+    # The variables make nginx look the names up again after a container is recreated.
+    content: |
+      server {
+        listen 80;
+        resolver 127.0.0.11 valid=5s;
+        set $$app http://app:3000;
+        set $$rabbitmq http://rabbitmq:15672;
+
+        location / { root /usr/share/nginx/html; }
+        location ~ ^/(leaderboard|health|metrics|docs) { proxy_pass $$app; }
+        location /api/ { proxy_pass $$rabbitmq; }
+      }
 
 volumes:
   postgres-data:

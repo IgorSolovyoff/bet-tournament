@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bet Tournament test page</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#f4f5f7, #14161a);
+        --card: light-dark(#fff, #1d2026);
+        --line: light-dark(#dcdfe5, #343943);
+        --muted: light-dark(#5c6470, #9aa3b0);
+        --accent: light-dark(#1f5fd0, #7daaff);
+        --good: light-dark(#18794e, #5fd39b);
+        --bad: light-dark(#c4320a, #ff9a7a);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1280px;
+        padding: 20px;
+        background: var(--bg);
+        font: 15px / 1.45 system-ui, sans-serif;
+      }
+      header,
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: end;
+      }
+      header {
+        align-items: center;
+        gap: 8px 20px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        margin: 0 auto 0 0;
+        font-size: 22px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 17px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 16px;
+        align-items: start;
+      }
+      section {
+        margin-bottom: 16px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--card);
+      }
+      label {
+        display: grid;
+        flex: 1 1 130px;
+        gap: 3px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      input,
+      select,
+      textarea,
+      button {
+        width: 100%;
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: CanvasText;
+        font: inherit;
+      }
+      textarea {
+        font: 13px / 1.5 ui-monospace, monospace;
+        resize: vertical;
+      }
+      button {
+        width: auto;
+        cursor: pointer;
+      }
+      td button {
+        padding: 2px 8px;
+        font-size: 13px;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: Canvas;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        padding: 6px 8px;
+        border-top: 1px solid var(--line);
+        overflow-wrap: anywhere;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        border: 0;
+        color: var(--muted);
+        font-weight: 500;
+        font-size: 13px;
+      }
+      .number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .me td {
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+      }
+      .scroll {
+        max-height: 420px;
+        overflow: auto;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .good {
+        color: var(--good);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .error {
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+      p {
+        margin: 10px 0;
+      }
+      @media (max-width: 860px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Bet Tournament</h1>
+      <span id="health" role="status">Connecting…</span>
+      <a href="/docs">API docs</a>
+    </header>
+    <p id="notice" class="bad" role="alert"></p>
+
+    <main>
+      <section>
+        <h2>Leaderboard</h2>
+        <label>
+          X-Player-Id
+          <input id="viewer" value="alice" autocomplete="off" />
+        </label>
+        <p id="position"></p>
+        <div class="scroll" style="max-height: 70vh">
+          <table>
+            <thead>
+              <tr>
+                <th class="number">Rank</th>
+                <th>Player</th>
+                <th class="number">Points</th>
+              </tr>
+            </thead>
+            <tbody id="top"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div>
+        <section>
+          <h2>Settle a bet</h2>
+          <form id="bet">
+            <div class="row">
+              <label>Player <input name="playerId" value="alice" /></label>
+              <label>Bet id <input name="betId" /></label>
+              <label>
+                Currency
+                <input name="currency" value="USD" list="currencies" />
+              </label>
+              <label>Stake <input name="stake" value="10" /></label>
+              <label>
+                Win amount, stake included
+                <input name="winAmount" value="25.50" />
+              </label>
+              <label>
+                Settled at, empty for now
+                <input name="settledAt" type="datetime-local" step="1" />
+              </label>
+            </div>
+            <datalist id="currencies">
+              <option>USD</option>
+              <option>EUR</option>
+              <option>GBP</option>
+              <option>BRL</option>
+              <option>JPY</option>
+              <option>XXX</option>
+            </datalist>
+            <p class="row">
+              <button type="submit" class="primary">Send bet.settled</button>
+              <button type="button" id="random">Send 200 random bets</button>
+            </p>
+          </form>
+          <details>
+            <summary>Send any JSON</summary>
+            <form id="raw">
+              <p>
+                <select name="type" aria-label="Event type">
+                  <option>bet.settled</option>
+                  <option>bet.rollback</option>
+                </select>
+              </p>
+              <textarea name="payload" rows="8" aria-label="Payload"></textarea>
+              <p><button type="submit">Send as is</button></p>
+            </form>
+          </details>
+        </section>
+
+        <section>
+          <h2>Sent events</h2>
+          <div class="scroll">
+            <table>
+              <tbody id="sent"></tbody>
+            </table>
+          </div>
+          <p id="sent-empty" class="muted">
+            Bets you send appear here. You can repeat them or roll them back.
+          </p>
+        </section>
+
+        <section>
+          <h2>Rule checks</h2>
+          <p class="muted">
+            Each check sends events for new players and compares the answer with
+            the rule. The players stay on the leaderboard.
+          </p>
+          <button type="button" id="run-checks" class="primary">Run all checks</button>
+          <table>
+            <tbody id="checks"></tbody>
+          </table>
+        </section>
+
+        <section>
+          <h2>Parked events: <span id="parked-count">0</span></h2>
+          <p class="muted">
+            Events the service refused, in the queue tournament.bets.dead. Up to
+            50 are shown.
+          </p>
+          <div class="scroll">
+            <table>
+              <tbody id="parked"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module">
+      const SETTLED = 'bet.settled';
+      const ROLLBACK = 'bet.rollback';
+      const DEAD_LETTER_QUEUE = '/api/queues/%2F/tournament.bets.dead';
+
+      const $ = (id) => document.getElementById(id);
+      const newId = (prefix) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      /** Text always goes in as text nodes: ids and errors come from outside. */
+      function element(tag, props, ...children) {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children);
+        return node;
+      }
+      const row = (className, ...cells) =>
+        element('tr', { className }, ...cells);
+      const cell = (content, className = '') =>
+        element('td', { className }, content);
+
+      // --- The service and the broker, both behind the same origin (see compose.yaml) ---
+
+      async function rabbit(path, body) {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${btoa('guest:guest')}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        if (!response.ok)
+          throw new Error(`RabbitMQ answered ${response.status}`);
+        return response.json();
+      }
+
+      async function publish(type, payload) {
+        const { routed } = await rabbit('/api/exchanges/%2F/bets/publish', {
+          routing_key: type,
+          properties: { delivery_mode: 2, content_type: 'application/json' },
+          payload:
+            typeof payload === 'string' ? payload : JSON.stringify(payload),
+          payload_encoding: 'string',
+        });
+        if (!routed) throw new Error('No queue received the event');
+      }
+
+      function getLeaderboard(playerId) {
+        // Header values are bytes, so the id is sent as UTF-8.
+        const bytes = new TextEncoder().encode(playerId);
+        return fetch('/leaderboard', {
+          headers: { 'X-Player-Id': String.fromCharCode(...bytes) },
+        });
+      }
+
+      async function getStanding(playerId) {
+        const response = await getLeaderboard(playerId);
+        if (!response.ok)
+          throw new Error(`The leaderboard answered ${response.status}`);
+        return (await response.json()).player;
+      }
+
+      /** How many events the service has finished with since it started. */
+      async function getCounters() {
+        const text = await (await fetch('/metrics')).text();
+        const sum = (outcome) =>
+          [...text.matchAll(/^bet_events_total\{(.*)\} (\d+)/gm)]
+            .filter(([, labels]) => labels.includes(`outcome="${outcome}"`))
+            .reduce((total, [, , value]) => total + Number(value), 0);
+        const parked = sum('parked');
+        return { parked, finished: parked + sum('processed') };
+      }
+
+      // --- Live view ---
+
+      async function refreshLeaderboard() {
+        const viewer = $('viewer').value;
+        const response = await getLeaderboard(viewer);
+        const body = await response.json();
+        if (viewer !== $('viewer').value) return;
+        if (!response.ok) {
+          $('position').textContent = `${response.status}: ${body.message}`;
+          $('top').replaceChildren();
+          return;
+        }
+        const { top, player } = body;
+        $('position').textContent = player.rank
+          ? `${player.playerId} is number ${player.rank} with ${player.points} points`
+          : `${player.playerId} has no points yet`;
+        $('top').replaceChildren(
+          ...top.map(({ rank, playerId, points }) =>
+            row(
+              playerId === player.playerId ? 'me' : '',
+              cell(rank, 'number'),
+              cell(playerId),
+              cell(points, 'number'),
+            ),
+          ),
+        );
+      }
+
+      async function refreshHealth() {
+        const { status, details = {} } = await (
+          await fetch('/health/ready')
+        ).json();
+        $('health').className = status === 'ok' ? 'good' : 'bad';
+        $('health').textContent = Object.entries(details)
+          .map(([name, detail]) => `${name}: ${detail.status}`)
+          .join(', ');
+      }
+
+      async function refreshParked() {
+        // Reads the messages and puts them back.
+        const messages = await rabbit(`${DEAD_LETTER_QUEUE}/get`, {
+          count: 50,
+          ackmode: 'ack_requeue_true',
+          encoding: 'auto',
+        });
+        const waiting = messages.at(-1)?.message_count ?? 0;
+        $('parked-count').textContent = messages.length + waiting;
+        $('parked').replaceChildren(
+          ...messages.map(({ payload, properties: { headers = {} } }) =>
+            row(
+              '',
+              cell(headers['x-event-type'] ?? ''),
+              cell(payload),
+              cell(headers['x-error'] ?? '', 'bad error'),
+            ),
+          ),
+        );
+      }
+
+      async function poll() {
+        const results = await Promise.allSettled([
+          refreshLeaderboard(),
+          refreshHealth(),
+          refreshParked(),
+        ]);
+        const failed = results.find(({ status }) => status === 'rejected');
+        $('notice').textContent = failed
+          ? `Part of this page is out of date: ${failed.reason.message}`
+          : '';
+        setTimeout(poll, 1000);
+      }
+
+      // --- Sending by hand ---
+
+      function logSent(type, payload) {
+        const { betId, playerId, winAmount, currency } = payload;
+        const summary =
+          type === SETTLED
+            ? `${playerId}, win ${winAmount} ${currency}`
+            : 'rollback';
+        const actions = element(
+          'div',
+          { className: 'row' },
+          button('Send again', () => send(type, payload)),
+        );
+        if (type === SETTLED)
+          actions.append(button('Roll back', () => send(ROLLBACK, payload)));
+        $('sent').prepend(
+          row(
+            '',
+            cell(new Date().toLocaleTimeString()),
+            cell(betId),
+            cell(summary),
+            cell(actions),
+          ),
+        );
+        $('sent-empty').hidden = true;
+      }
+
+      const button = (label, onclick) =>
+        element('button', { type: 'button', onclick: guard(onclick) }, label);
+
+      /** Disables the button while its action runs and reports a failure. */
+      function guard(action) {
+        return async (event) => {
+          event.preventDefault();
+          const control = event.submitter ?? event.currentTarget;
+          control.disabled = true;
+          try {
+            await action(event);
+          } catch (error) {
+            alert(error.message);
+          } finally {
+            control.disabled = false;
+          }
+        };
+      }
+
+      async function send(type, payload) {
+        await publish(type, payload);
+        logSent(type, payload);
+      }
+
+      $('bet').onsubmit = guard(async () => {
+        const form = $('bet');
+        const payload = Object.fromEntries(new FormData(form));
+        const settledAt = payload.settledAt
+          ? new Date(payload.settledAt)
+          : new Date();
+        await send(SETTLED, { ...payload, settledAt: settledAt.toISOString() });
+        form.elements.betId.value = newId('bet');
+      });
+
+      $('raw').onsubmit = guard(async () => {
+        const { type, payload } = Object.fromEntries(new FormData($('raw')));
+        await publish(type, payload);
+      });
+
+      $('random').onclick = guard(async () => {
+        const events = Array.from({ length: 200 }, () =>
+          bet(`player-${1 + Math.floor(Math.random() * 30)}`, {
+            winAmount: (Math.random() * 100).toFixed(2),
+          }),
+        );
+        for (let i = 0; i < events.length; i += 20)
+          await Promise.all(
+            events.slice(i, i + 20).map((event) => publish(SETTLED, event)),
+          );
+      });
+
+      // --- Rule checks ---
+
+      const bet = (playerId, overrides) => ({
+        betId: newId('bet'),
+        playerId,
+        currency: 'USD',
+        stake: '10',
+        winAmount: '100',
+        settledAt: new Date().toISOString(),
+        ...overrides,
+      });
+
+      /** Sends events one after another and waits until the service has finished with them. */
+      async function process(...events) {
+        const before = await getCounters();
+        for (const [type, payload] of events) await publish(type, payload);
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline) {
+          const now = await getCounters();
+          if (now.finished - before.finished >= events.length)
+            return { parked: now.parked - before.parked };
+          await sleep(100);
+        }
+        throw new Error('The events were not processed within 10 seconds');
+      }
+
+      /** A check for one player: the events, the points and how many events get parked. */
+      const points = (name, expected, buildEvents, expectedParked = 0) => ({
+        name,
+        expected: expectedParked
+          ? `${expected} points, ${expectedParked} parked`
+          : `${expected} points`,
+        async run() {
+          const playerId = newId('check');
+          const { parked } = await process(...buildEvents(playerId));
+          const standing = await getStanding(playerId);
+          return parked
+            ? `${standing.points} points, ${parked} parked`
+            : `${standing.points} points`;
+        },
+      });
+
+      const checks = [
+        points('A win of 100.99 USD is rounded down', 100, (player) => [
+          [SETTLED, bet(player, { winAmount: '100.99' })],
+        ]),
+        points('100 EUR is converted at 1.08', 108, (player) => [
+          [SETTLED, bet(player, { currency: 'EUR' })],
+        ]),
+        points('A lost bet earns nothing', 0, (player) => [
+          [SETTLED, bet(player, { winAmount: '0' })],
+        ]),
+        points('A refund of the stake earns nothing', 0, (player) => [
+          [SETTLED, bet(player, { winAmount: '10' })],
+        ]),
+        points('Two wins add up', 150, (player) => [
+          [SETTLED, bet(player)],
+          [SETTLED, bet(player, { winAmount: '50' })],
+        ]),
+        points('A duplicate counts once', 100, (player) => {
+          const win = bet(player);
+          return [
+            [SETTLED, win],
+            [SETTLED, win],
+          ];
+        }),
+        points('A rollback takes the points back', 0, (player) => {
+          const win = bet(player);
+          return [
+            [SETTLED, win],
+            [ROLLBACK, win],
+          ];
+        }),
+        points('A rollback may arrive before its bet', 0, (player) => {
+          const win = bet(player);
+          return [
+            [ROLLBACK, { betId: win.betId }],
+            [SETTLED, win],
+          ];
+        }),
+        {
+          name: 'The same bet with another amount is parked',
+          expected: '100 points, 1 parked',
+          async run() {
+            const win = bet(newId('check'));
+            // Separately: the service handles events in parallel, and the first one wins.
+            await process([SETTLED, win]);
+            const { parked } = await process([
+              SETTLED,
+              { ...win, winAmount: '999' },
+            ]);
+            const standing = await getStanding(win.playerId);
+            return `${standing.points} points, ${parked} parked`;
+          },
+        },
+        points(
+          'An unknown currency is parked',
+          0,
+          (player) => [[SETTLED, bet(player, { currency: 'XXX' })]],
+          1,
+        ),
+        points('Broken JSON is parked', 0, () => [[SETTLED, '{"betId": ']], 1),
+        {
+          name: 'With equal points, the earlier player is higher',
+          expected: 'earlier is higher',
+          async run() {
+            const earlier = newId('check');
+            const later = newId('check');
+            await process(
+              [SETTLED, bet(later, { settledAt: '2026-01-01T12:05:00Z' })],
+              [SETTLED, bet(earlier, { settledAt: '2026-01-01T12:00:00Z' })],
+            );
+            const [first, second] = await Promise.all([
+              getStanding(earlier),
+              getStanding(later),
+            ]);
+            return first.rank < second.rank
+              ? 'earlier is higher'
+              : 'later is higher';
+          },
+        },
+        {
+          name: 'A request without X-Player-Id is refused',
+          expected: 'status 400',
+          run: async () => `status ${(await fetch('/leaderboard')).status}`,
+        },
+      ];
+
+      const showChecks = (results = []) =>
+        $('checks').replaceChildren(
+          ...checks.map(({ name, expected }, index) => {
+            const actual = results[index];
+            const passed = actual === expected;
+            const verdict = passed ? 'Passed' : `Failed: ${actual}`;
+            return row(
+              '',
+              cell(name),
+              cell(expected, 'muted'),
+              actual === undefined
+                ? cell('')
+                : cell(verdict, passed ? 'good' : 'bad'),
+            );
+          }),
+        );
+
+      $('run-checks').onclick = guard(async () => {
+        const results = [];
+        showChecks(results);
+        for (const check of checks) {
+          results.push(await check.run().catch((error) => error.message));
+          showChecks(results);
+        }
+      });
+
+      // --- Start ---
+
+      $('bet').elements.betId.value = newId('bet');
+      $('raw').elements.payload.value = JSON.stringify(bet('alice'), null, 2);
+      showChecks();
+      if (location.protocol === 'file:')
+        $('notice').textContent =
+          'Run "docker compose up -d --wait ui" and open http://localhost:3001. A page opened from disk cannot reach the service.';
+      else poll();
+    </script>
+  </body>
+</html>

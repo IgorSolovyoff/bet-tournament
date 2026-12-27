@@ -20,6 +20,14 @@ curl -s localhost:3000/leaderboard -H 'X-Player-Id: alice'
 
 The scenario sends a duplicate, a refund, a rollback, a rollback that arrives before its bet, an unknown currency and broken JSON, then prints the standings to expect. Its bet ids are fixed, so running it again changes nothing.
 
+To try it by hand, start the test page and open <http://localhost:3001>:
+
+```bash
+docker compose up -d --wait ui
+```
+
+It shows the live leaderboard and the parked events, sends bets, rollbacks and arbitrary JSON, and has a button that checks each scoring rule against the running service.
+
 For a larger random stream:
 
 ```bash
@@ -28,7 +36,7 @@ docker compose run --rm producer random --count 5000 --players 200
 
 The RabbitMQ console is at <http://localhost:15673> (guest / guest). `docker compose down -v` removes everything, data included.
 
-If port 3000 is taken, start with `PORT=3100 docker compose up -d --build --wait app`.
+If port 3000 is taken, start with `PORT=3100 docker compose up -d --build --wait app`. `UI_PORT` does the same for the test page.
 
 ## API
 
