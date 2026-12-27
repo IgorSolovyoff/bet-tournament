@@ -24,7 +24,7 @@ export class LeaderboardService {
         const player = await tx.playerScore.findUnique({
           where: { playerId, points: { gt: 0 } },
         });
-        // ponytail: counts every player ahead, so the cost grows with the rank (about 20 ms in the
+        // Counts every player ahead, so the cost grows with the rank (about 20 ms in the
         // middle of a million players). Cache or approximate deep ranks if that becomes too slow.
         const ahead =
           player &&
