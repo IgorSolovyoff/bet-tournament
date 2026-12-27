@@ -120,8 +120,6 @@ The questions the assignment left open, what was decided and why. Each one names
 2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 16 and 17.
 3. **OpenAPI and a load test.** The document is generated from the code that serves the request, so a client does not have to rely on the README. The load test replaces a guess about capacity with a number that anyone can measure again with `npm run bench`.
 
-**Left out.** A tournament period, because it changes the rules and the assignment does not mention dates (decision 7).
-
 ### 16. Is the service ready when RabbitMQ is down?
 
 **Decision.** Yes, but `degraded`. Without the database it is not ready.
