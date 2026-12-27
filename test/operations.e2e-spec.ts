@@ -49,6 +49,15 @@ it('reports a lost consumer even while the connection is open', async () => {
   });
 });
 
+it('starts without the broker, so a deploy during its outage keeps the leaderboard up', async () => {
+  await service.stop();
+  service = await Service.start({ rabbitmqUrl: 'amqp://127.0.0.1:1' });
+
+  expect((await service.leaderboard()).top).toEqual([]);
+  const { body } = await get('/health/ready').expect(200);
+  expect(body.status).toBe('degraded');
+});
+
 describe('metrics', () => {
   it('counts events by type and outcome', async () => {
     const text = async () => (await get('/metrics').expect(200)).text;
@@ -56,9 +65,7 @@ describe('metrics', () => {
       `bet_events_total{type="${type}",outcome="${outcome}"} ${value}`;
     expect(await text()).toContain(count('bet.settled', 'parked', 0));
 
-    vi.spyOn(service.prisma, '$transaction').mockRejectedValueOnce(
-      new Error('connection refused'),
-    );
+    service.failDatabase(1);
     await service.publish('bet.settled', settled());
     // Nothing else may use the database before the consumer has met the failure.
     await vi.waitFor(async () =>

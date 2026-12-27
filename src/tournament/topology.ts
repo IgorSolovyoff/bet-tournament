@@ -1,8 +1,14 @@
 import type { RabbitMQConfig } from '@golevelup/nestjs-rabbitmq';
-import { BET_ROLLBACK, BET_SETTLED } from './bet-events.js';
+import { BET_EVENT_TYPES } from './bet-events.js';
 
 /** The exchange that producers publish to. Everything below it belongs to this service. */
 export const BETS_EXCHANGE = 'bets';
+/** Shared with the producer: RabbitMQ refuses to redeclare an exchange with other properties. */
+export const BETS_EXCHANGE_CONFIG = {
+  name: BETS_EXCHANGE,
+  type: 'topic',
+  options: { durable: true },
+};
 
 export const BETS_QUEUE = 'tournament.bets';
 export const BETS_RETRY_QUEUE = 'tournament.bets.retry';
@@ -23,11 +29,11 @@ export const RETRY_EXCHANGE = 'tournament.bets.retry';
 export const betsTopology = (retryDelayMs: number) =>
   ({
     exchanges: [
-      { name: BETS_EXCHANGE, type: 'topic', options: { durable: true } },
+      BETS_EXCHANGE_CONFIG,
       { name: INBOX_EXCHANGE, type: 'fanout', options: { durable: true } },
       { name: RETRY_EXCHANGE, type: 'fanout', options: { durable: true } },
     ],
-    exchangeBindings: [BET_SETTLED, BET_ROLLBACK].map((pattern) => ({
+    exchangeBindings: BET_EVENT_TYPES.map((pattern) => ({
       source: BETS_EXCHANGE,
       destination: INBOX_EXCHANGE,
       pattern,

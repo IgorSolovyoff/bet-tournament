@@ -1,10 +1,8 @@
-import {
-  AmqpConnection,
-  Nack,
-  RabbitSubscribe,
-} from '@golevelup/nestjs-rabbitmq';
+import { setTimeout as delay } from 'node:timers/promises';
+import { AmqpConnection, Nack } from '@golevelup/nestjs-rabbitmq';
 import {
   type BeforeApplicationShutdown,
+  type OnApplicationBootstrap,
   Inject,
   Injectable,
   Logger,
@@ -31,9 +29,12 @@ import { UnprocessableEventError } from './unprocessable-event.error.js';
 const EVENT_TYPE_HEADER = 'x-event-type';
 // amqplib cannot encode headers above 64 KB, and the reason may quote the event.
 const MAX_REASON_LENGTH = 1000;
+const STARTUP_WAIT_MS = 5000;
 
 @Injectable()
-export class BetEventsConsumer implements BeforeApplicationShutdown {
+export class BetEventsConsumer
+  implements OnApplicationBootstrap, BeforeApplicationShutdown
+{
   private readonly logger = new Logger(BetEventsConsumer.name);
 
   constructor(
@@ -43,21 +44,37 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  @RabbitSubscribe({
-    queue: BETS_QUEUE,
-    exchange: INBOX_EXCHANGE,
-    routingKey: '',
-    queueOptions: { durable: true, deadLetterExchange: RETRY_EXCHANGE },
-    // Raw bytes: broken JSON must reach the dead letter queue the same way as any other bad event.
-    deserializer: (content) => content,
-  })
-  async onEvent(
-    content: Buffer,
-    message: ConsumeMessage,
-  ): Promise<Nack | undefined> {
+  /**
+   * Subscribes by hand because @RabbitSubscribe blocks the start until the broker answers, and the
+   * leaderboard must come up without it. The subscription completes whenever the broker appears.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    const subscribed = this.amqp
+      .createSubscriber(
+        (_content, message) => this.onEvent(message!),
+        {
+          queue: BETS_QUEUE,
+          exchange: INBOX_EXCHANGE,
+          routingKey: '',
+          queueOptions: { durable: true, deadLetterExchange: RETRY_EXCHANGE },
+          // Not parsed here: broken JSON must be parked like any other bad event.
+          deserializer: (content) => content,
+        },
+        this.onEvent.name,
+      )
+      .then(() => true);
+    const ready = await Promise.race([
+      subscribed,
+      delay(STARTUP_WAIT_MS, false, { ref: false }),
+    ]);
+    if (!ready)
+      this.logger.warn('Starting without RabbitMQ, points will catch up later');
+  }
+
+  private async onEvent(message: ConsumeMessage): Promise<Nack | undefined> {
     const type = eventType(message);
     const startedAt = performance.now();
-    const outcome = await this.handle(type, content, message);
+    const outcome = await this.handle(type, message);
     this.metrics.recordEvent(
       type,
       outcome,
@@ -73,11 +90,10 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
 
   private async handle(
     type: string,
-    content: Buffer,
     message: ConsumeMessage,
   ): Promise<EventOutcome> {
     try {
-      await this.apply(type, content);
+      await this.apply(type, message.content);
       return 'processed';
     } catch (error) {
       const attempts = previousRejections(message) + 1;
@@ -92,7 +108,7 @@ export class BetEventsConsumer implements BeforeApplicationShutdown {
       this.logger.error(
         `${type} given up after ${attempts} attempt(s): ${reason}`,
       );
-      return this.park(content, {
+      return this.park(message.content, {
         [EVENT_TYPE_HEADER]: type,
         'x-error': reason.slice(0, MAX_REASON_LENGTH),
         'x-attempts': attempts,

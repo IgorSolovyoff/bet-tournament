@@ -1,5 +1,5 @@
 import { connect } from 'amqplib';
-import { BETS_EXCHANGE } from '../tournament/topology.js';
+import { BETS_EXCHANGE, BETS_EXCHANGE_CONFIG } from '../tournament/topology.js';
 import type { OutgoingEvent } from './event.js';
 
 /** Resolves once the broker has confirmed every event, and fails if any had no queue to go to. */
@@ -9,7 +9,8 @@ export async function publishAll(
 ): Promise<void> {
   const connection = await connect(url);
   const channel = await connection.createConfirmChannel();
-  await channel.assertExchange(BETS_EXCHANGE, 'topic', { durable: true });
+  const { name, type, options } = BETS_EXCHANGE_CONFIG;
+  await channel.assertExchange(name, type, options);
 
   // `mandatory` makes the broker return events that no queue is bound for instead of dropping them.
   let unrouted = 0;

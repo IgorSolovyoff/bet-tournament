@@ -64,7 +64,7 @@ Publish to the topic exchange `bets` with the event type as the routing key.
 
 - `stake` and `winAmount` are in major units (`25.5` is 25 dollars 50 cents), as a JSON number or a decimal string. Prefer strings for more than 15 significant digits, because JSON numbers lose precision beyond that.
 - `winAmount` is the whole payout, the returned stake included.
-- `settledAt` is ISO 8601 with an offset, such as `2026-12-26T10:00:00Z`.
+- `settledAt` is ISO 8601 with seconds and an offset, such as `2026-12-26T10:00:00Z` or `2026-12-26T12:00:00+02:00`.
 
 ## How it works
 

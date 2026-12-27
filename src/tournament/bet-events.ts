@@ -1,16 +1,11 @@
 import { z } from 'zod';
 import { decimalSchema } from '../decimal.schema.js';
+import { idSchema } from '../id.schema.js';
 
 export const BET_SETTLED = 'bet.settled';
 export const BET_ROLLBACK = 'bet.rollback';
-
-/** Shared with the X-Player-Id header. PostgreSQL cannot store NUL, no id needs other control characters. */
-export const idSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(128)
-  .regex(/^\P{Cc}*$/u, 'Control characters are not allowed');
+export const BET_EVENT_TYPES = [BET_SETTLED, BET_ROLLBACK] as const;
+export type BetEventType = (typeof BET_EVENT_TYPES)[number];
 
 export const betSettledSchema = z.object({
   betId: idSchema,

@@ -5,7 +5,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import { idSchema } from '../tournament/bet-events.js';
+import { idSchema } from '../id.schema.js';
 import { Leaderboard } from './leaderboard.dto.js';
 import { LeaderboardService } from './leaderboard.service.js';
 

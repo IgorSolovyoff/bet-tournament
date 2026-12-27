@@ -44,7 +44,7 @@ export class Service {
         ['USD', new Decimal('1')],
         ['EUR', new Decimal('1.08')],
       ]),
-      // One message at a time, so that settle() below can rely on the order.
+      // One message at a time, so that handle() below can rely on the order.
       prefetch: 1,
       retryDelayMs: 100,
       retryLimit: 2,
@@ -110,6 +110,15 @@ export class Service {
 
   disconnectBroker() {
     return this.amqp.close();
+  }
+
+  /** Rejects the next transactions, or all of them until the mocks are restored. */
+  failDatabase(times = Infinity) {
+    const error = new Error('connection refused');
+    const transaction = vi.spyOn(this.prisma, '$transaction');
+    if (times === Infinity) transaction.mockRejectedValue(error);
+    else
+      for (let i = 0; i < times; i++) transaction.mockRejectedValueOnce(error);
   }
 
   /** Fails the next publish that goes directly to the dead letter queue. */

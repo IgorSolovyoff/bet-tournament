@@ -1,7 +1,7 @@
-import type { BET_ROLLBACK, BET_SETTLED } from '../tournament/bet-events.js';
+import type { BetEventType } from '../tournament/bet-events.js';
 
 export interface OutgoingEvent {
-  type: typeof BET_SETTLED | typeof BET_ROLLBACK;
+  type: BetEventType;
   /** Already serialized, so that a producer can send broken JSON on purpose. */
   payload: string;
 }

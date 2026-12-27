@@ -48,9 +48,7 @@ describe('parked events', () => {
   });
 
   it('count once they are moved back to the work queue', async () => {
-    vi.spyOn(service.prisma, '$transaction').mockRejectedValue(
-      new Error('connection refused'),
-    );
+    service.failDatabase();
     await service.publish('bet.settled', settled());
     const parked = await service.deadLetter();
     vi.restoreAllMocks();
@@ -76,9 +74,7 @@ it('keeps consuming after the work queue is deleted', async () => {
 
 describe('temporary failures', () => {
   it('retries until the database is back', async () => {
-    vi.spyOn(service.prisma, '$transaction')
-      .mockRejectedValueOnce(new Error('connection refused'))
-      .mockRejectedValueOnce(new Error('connection refused'));
+    service.failDatabase(2);
 
     await service.publish('bet.settled', settled());
 
@@ -89,9 +85,7 @@ describe('temporary failures', () => {
   });
 
   it('parks the event once the retry limit is spent', async () => {
-    vi.spyOn(service.prisma, '$transaction').mockRejectedValue(
-      new Error('connection refused'),
-    );
+    service.failDatabase();
     const bet = settled();
 
     await service.publish('bet.settled', bet);

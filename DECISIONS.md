@@ -66,7 +66,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 ### 9. In what form do amounts and dates come?
 
-**Decision.** Amounts are in major units, a JSON number or a decimal string, not negative, with up to 15 integer and 18 fraction digits. All arithmetic is decimal. `settledAt` is ISO 8601 with an offset. Identifiers are strings of up to 128 characters without control characters, and `X-Player-Id` is read as UTF-8.
+**Decision.** Amounts are in major units, a JSON number or a decimal string, not negative, with up to 15 integer and 18 fraction digits. All arithmetic is decimal. `settledAt` is ISO 8601 with seconds and an offset written as `Z` or `+02:00`, not earlier than 1970. A currency code has up to 16 characters. Identifiers are strings of up to 128 characters without control characters, and `X-Player-Id` is read as UTF-8.
 
 **Why.** The schema has no types. Accepting both forms of an amount costs little and avoids rejecting a reasonable producer. Binary floats would lose points: `0.29 * 100` is 28.999999999999996. A date without an offset is ambiguous, so it is rejected instead of guessed.
 
@@ -76,7 +76,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Why.** Retrying a wrong event only delays the others. A database outage, on the other hand, passes by itself, and dead-lettering everything during a short one would create manual work. An unknown currency is treated as an error even on a lost bet, because it means the config is incomplete.
 
-**Cost.** After an outage longer than 5 minutes, or after a missing rate is added, someone has to move the messages back. They are kept unchanged and carry their type in a header, so moving them to `tournament.bets` with the RabbitMQ console is enough, and doing it twice is harmless.
+**Cost.** After an outage longer than 5 minutes, or after a missing rate is added, someone has to move the messages back. They are kept unchanged and carry their type in a header, so "Move messages" to `tournament.bets` in the RabbitMQ console is enough, and doing it twice is harmless. `compose.yaml` enables the shovel plugin that this button needs.
 
 ## Technology
 
@@ -106,9 +106,9 @@ The questions the assignment left open, what was decided and why. Each one names
 
 ### 14. Why one process for the consumer and the API?
 
-**Decision.** One application with two modules that share only the database.
+**Decision.** One application with two modules, scoring and leaderboard, that share only the database.
 
-**Why.** It is the smallest thing that works. Neither module imports the other, so they can be split into two deployments when their load differs.
+**Why.** It is the smallest thing that works. Neither of the two imports the other, so they can be split into two deployments when their load differs. The health check knows about both and would be split with them.
 
 ## Beyond the assignment
 
@@ -116,7 +116,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Decision.** Once the core worked, three improvements were added. None of them changes the rules, the event contract or the leaderboard response.
 
-1. **CI in GitHub Actions.** Every push to `main` and every pull request runs formatting, lint, types and all tests, then builds the Docker image and checks the result of the producer's scenario. The image is checked separately because it can break while the tests pass: the first build of this one did not start, as the Prisma client was generated differently inside Docker.
+1. **CI in GitHub Actions.** Every push to `main` and every pull request runs formatting, lint, types and all tests, and in a second job builds the Docker image and checks the result of the producer's scenario. The image is checked separately because it can break while the tests pass: the first build of this one did not start, as the Prisma client was generated differently inside Docker.
 2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 16 and 17.
 3. **OpenAPI and a load test.** The document is generated from the code that serves the request, so a client does not have to rely on the README. The load test replaces a guess about capacity with a number that anyone can measure again with `npm run bench`.
 
@@ -124,7 +124,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Decision.** Yes, but `degraded`. Without the database it is not ready.
 
-**Why.** Taking an instance out of rotation helps only if it cannot answer. Without the broker the leaderboard is merely not moving, and removing every instance would turn a delay into an outage. Liveness checks nothing external, because a restart does not repair a database.
+**Why.** Taking an instance out of rotation helps only if it cannot answer. Without the broker the leaderboard is merely not moving, and removing every instance would turn a delay into an outage. For the same reason the service starts without the broker and subscribes when it appears. Liveness checks nothing external, because a restart does not repair a database.
 
 ### 17. Which metrics?
 

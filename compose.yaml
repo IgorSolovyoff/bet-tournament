@@ -27,6 +27,10 @@ services:
     hostname: rabbitmq
     ports: ['127.0.0.1:5673:5672', '127.0.0.1:15673:15672']
     volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    # The shovel plugins add "Move messages" to the console, for parked events.
+    configs:
+      - source: rabbitmq-plugins
+        target: /etc/rabbitmq/enabled_plugins
     healthcheck:
       test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
       interval: 5s
@@ -55,6 +59,10 @@ services:
     profiles: [producer]
     entrypoint: [node, dist/producer/main.js]
     command: [scenario]
+
+configs:
+  rabbitmq-plugins:
+    content: '[rabbitmq_management,rabbitmq_prometheus,rabbitmq_shovel,rabbitmq_shovel_management].'
 
 volumes:
   postgres-data:

@@ -20,6 +20,7 @@ import { TournamentService } from './tournament.service.js';
         uri: config.rabbitmqUrl,
         prefetchCount: config.prefetch,
         ...betsTopology(config.retryDelayMs),
+        connectionInitOptions: { wait: false },
         recoverFromBrokerCancellation: true,
         // The consumer handles its own errors. Should one escape, the library's default is an
         // immediate requeue, which would spin.

@@ -6,12 +6,12 @@ import {
   Registry,
 } from '@prometheus-io/client';
 
-import { BET_ROLLBACK, BET_SETTLED } from '../tournament/bet-events.js';
+import { BET_EVENT_TYPES } from '../tournament/bet-events.js';
 
 const OUTCOMES = ['processed', 'retried', 'parked'] as const;
 export type EventOutcome = (typeof OUTCOMES)[number];
 
-const TYPES: readonly string[] = [BET_SETTLED, BET_ROLLBACK, 'unknown'];
+const TYPES: readonly string[] = [...BET_EVENT_TYPES, 'unknown'];
 
 /** Queue depths are not here: RabbitMQ exports them itself on port 15692. */
 @Injectable()

@@ -30,6 +30,5 @@ Pure logic, such as points and schemas, has unit tests next to the code.
 - `src/generated/prisma` is generated. After editing `prisma/schema.prisma` run `npx prisma generate` and add a migration.
 - `prisma` and `@prisma/client` stay on 7. The `latest` tag of `prisma` is 8, which has no `migrate deploy`.
 - RabbitMQ refuses to redeclare a queue with other arguments. After changing `RETRY_DELAY_MS`, delete `tournament.bets.retry` once it is empty.
-- `tournament.bets` is declared in the `@RabbitSubscribe` decorator and not in `topology.ts`, so that the consumer can restore it after a broker reset. `amqplib` cannot encode message headers above 64 KB and the publish then never settles, so cap whatever goes into a header.
-- `@golevelup/nestjs-rabbitmq` registers handlers for only one application per process, so a test cannot run two consuming services at once.
+- `tournament.bets` is declared where the consumer subscribes and not in `topology.ts`, so that the consumer can restore it after a broker reset. The subscription does not use `@RabbitSubscribe`, because the decorator blocks the start until the broker answers. `amqplib` cannot encode message headers above 64 KB and the publish then never settles, so cap whatever goes into a header.
 - On shutdown the consumer drains in `beforeApplicationShutdown`, and Prisma disconnects later, in `onApplicationShutdown`. Moving Prisma to `onModuleDestroy` breaks events in progress.
