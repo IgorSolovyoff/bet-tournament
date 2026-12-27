@@ -159,3 +159,11 @@ The delay between retries is fixed. Growing delays with a random part are the us
 **Why.** One transaction keeps the two equal as long as the code is right. The check covers the other cases: a bug or a manual edit. Correcting the total silently would hide the cause.
 
 **Cost.** It reads the whole ledger: about 0.6 s for 2,000,000 bets on a laptop. Every instance runs it. When that becomes too much, compare only players with recent bets.
+
+### 21. Why is there a test page?
+
+**Decision.** `ui/index.html` is a page for trying the service by hand. It is a development tool, not a part of the service.
+
+**Why.** It publishes to the real exchange and reads the real API, so it shows the same behaviour as a producer and a client would. nginx serves the page, the API and the RabbitMQ management API from one origin, so that neither the service nor the broker has to allow cross-origin requests.
+
+**Cost.** Its rule checks repeat the expected results of decisions 1 to 6 by hand, so a change of a rule or of the EUR rate has to be made there too.

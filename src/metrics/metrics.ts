@@ -6,7 +6,6 @@ import {
   Histogram,
   Registry,
 } from '@prometheus-io/client';
-
 import { BET_EVENT_TYPES } from '../tournament/bet-events.js';
 
 const OUTCOMES = ['processed', 'retried', 'parked'] as const;

@@ -34,4 +34,5 @@ Pure logic, such as points and schemas, has unit tests next to the code.
 - `prisma` and `@prisma/client` stay on 7. The `latest` tag of `prisma` is 8, which has no `migrate deploy`.
 - RabbitMQ refuses to redeclare a queue with other arguments. After changing `RETRY_DELAY_MS`, delete `tournament.bets.retry` once it is empty. The same goes for changing the queue arguments in `topology.ts`.
 - `tournament.bets` is declared where the consumer subscribes and not in `topology.ts`, so that the consumer can restore it after a broker reset. The subscription does not use `@RabbitSubscribe`, because the decorator blocks the start until the broker answers. `amqplib` cannot encode message headers above 64 KB and the publish then never settles, so cap whatever goes into a header.
+- `ui/index.html` has its own list of rule checks with literal results. Update it with a scoring rule or the EUR rate.
 - On shutdown the consumer drains in `beforeApplicationShutdown`, and Prisma disconnects later, in `onApplicationShutdown`. Moving Prisma to `onModuleDestroy` breaks events in progress.

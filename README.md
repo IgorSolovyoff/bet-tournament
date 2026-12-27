@@ -6,7 +6,15 @@ A NestJS service that turns bet events from RabbitMQ into tournament points and 
 - `bet.rollback` takes back exactly what the bet earned.
 - Duplicated, reordered and concurrent events lead to the same standings.
 
-The reasoning behind each rule is in [DECISIONS.md](DECISIONS.md).
+The reasoning behind each rule is in [DECISIONS.md](DECISIONS.md), the notes for coding agents in [AGENTS.md](AGENTS.md).
+
+| Requirement                               | Code                                                                                                       | Tests                                                                                                          |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Points for won bets, currencies in config | [points.ts](src/tournament/points.ts), [usd-rates.json](config/usd-rates.json)                             | [points.spec.ts](src/tournament/points.spec.ts), [tournament.e2e-spec.ts](test/tournament.e2e-spec.ts)         |
+| `bet.settled` and `bet.rollback`          | [tournament.service.ts](src/tournament/tournament.service.ts)                                              | [tournament.e2e-spec.ts](test/tournament.e2e-spec.ts), [concurrency.e2e-spec.ts](test/concurrency.e2e-spec.ts) |
+| Reading from the queue                    | [bet-events.consumer.ts](src/tournament/bet-events.consumer.ts), [topology.ts](src/tournament/topology.ts) | [delivery.e2e-spec.ts](test/delivery.e2e-spec.ts)                                                              |
+| Event schema and producer                 | [bet-events.ts](src/tournament/bet-events.ts), [producer](src/producer)                                    | [bet-events.spec.ts](src/tournament/bet-events.spec.ts), the `smoke` job in [CI](.github/workflows/ci.yml)     |
+| Top 100 and the player's position         | [leaderboard.service.ts](src/leaderboard/leaderboard.service.ts)                                           | [tournament.e2e-spec.ts](test/tournament.e2e-spec.ts)                                                          |
 
 ## Run it
 
@@ -119,7 +127,7 @@ Rates are in [config/usd-rates.json](config/usd-rates.json): the USD value of on
 
 ## Development
 
-You need Node.js 22.12 or newer and Docker.
+You need Docker and an LTS version of Node.js, 22.12 or newer.
 
 ```bash
 npm install
