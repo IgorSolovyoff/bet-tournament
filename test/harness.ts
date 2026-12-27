@@ -6,8 +6,8 @@ import { Decimal } from 'decimal.js';
 import request from 'supertest';
 import { expect, inject, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import type { Leaderboard } from '../src/leaderboard/leaderboard.dto.js';
 import { APP_CONFIG, type AppConfig } from '../src/config.js';
+import type { Leaderboard } from '../src/leaderboard/leaderboard.dto.js';
 import { setupOpenApi } from '../src/openapi.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {

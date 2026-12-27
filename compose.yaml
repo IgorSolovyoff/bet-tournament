@@ -13,7 +13,7 @@ services:
       POSTGRES_USER: tournament
       POSTGRES_PASSWORD: tournament
       POSTGRES_DB: tournament
-    ports: ['127.0.0.1:5433:5432']
+    ports: ["127.0.0.1:5433:5432"]
     volumes: [postgres-data:/var/lib/postgresql/data]
     healthcheck:
       # Over TCP: the socket answers during first-time init, before the server is really up.
@@ -25,7 +25,7 @@ services:
     image: rabbitmq:4-management-alpine
     # Data is stored under the node name, which contains the hostname.
     hostname: rabbitmq
-    ports: ['127.0.0.1:5673:5672', '127.0.0.1:15673:15672']
+    ports: ["127.0.0.1:5673:5672", "127.0.0.1:15673:15672"]
     volumes: [rabbitmq-data:/var/lib/rabbitmq]
     # The shovel plugins add "Move messages" to the console, for parked events.
     configs:
@@ -44,7 +44,7 @@ services:
 
   app:
     <<: *app
-    ports: ['127.0.0.1:${PORT:-3000}:3000']
+    ports: ["127.0.0.1:${PORT:-3000}:3000"]
     restart: unless-stopped
     healthcheck:
       test: [CMD, wget, -qO-, http://127.0.0.1:3000/health/ready]
@@ -62,7 +62,7 @@ services:
 
 configs:
   rabbitmq-plugins:
-    content: '[rabbitmq_management,rabbitmq_prometheus,rabbitmq_shovel,rabbitmq_shovel_management].'
+    content: "[rabbitmq_management,rabbitmq_prometheus,rabbitmq_shovel,rabbitmq_shovel_management]."
 
 volumes:
   postgres-data:

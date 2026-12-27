@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  collectDefaultMetrics,
   Counter,
+  collectDefaultMetrics,
   Gauge,
   Histogram,
   Registry,

@@ -2,10 +2,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { AmqpConnection, Nack } from '@golevelup/nestjs-rabbitmq';
 import {
   type BeforeApplicationShutdown,
-  type OnApplicationBootstrap,
   Inject,
   Injectable,
   Logger,
+  type OnApplicationBootstrap,
 } from '@nestjs/common';
 import type { ConsumeMessage } from 'amqplib';
 import { z } from 'zod';
@@ -52,6 +52,7 @@ export class BetEventsConsumer
   async onApplicationBootstrap(): Promise<void> {
     const subscribed = this.amqp
       .createSubscriber(
+        // biome-ignore lint/style/noNonNullAssertion: optional only in the library's types
         (_content, message) => this.onEvent(message!),
         {
           queue: BETS_QUEUE,

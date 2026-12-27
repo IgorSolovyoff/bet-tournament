@@ -126,5 +126,6 @@ npm run start:dev
 | `npm test`         | Unit tests: points, event schemas, configuration                        |
 | `npm run test:e2e` | Events in, HTTP out, against real RabbitMQ and PostgreSQL containers    |
 | `npm run check`    | Formatting, lint, types and all tests                                   |
+| `npm run lint:fix` | Formats the code and applies safe lint fixes                            |
 | `npm run bench`    | Load test of a running service, after `npm run build`. Adds random bets |
 | `npm run produce`  | The producer without Docker, after `npm run build`                      |

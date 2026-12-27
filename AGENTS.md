@@ -8,6 +8,8 @@ Read [DECISIONS.md](DECISIONS.md) before changing a business rule, the event con
 
 A change is done when `npm run check` passes. It needs a running Docker, because the end-to-end tests start their own PostgreSQL and RabbitMQ.
 
+`npm run lint:fix` formats the code and sorts the imports. Keep Prisma clients named `prisma` or `tx`: `no-floating-prisma.grit` finds a missing `await` by these names.
+
 One end-to-end file: `npx vitest run --project e2e delivery`.
 
 ## Invariants
@@ -27,6 +29,7 @@ Pure logic, such as points and schemas, has unit tests next to the code.
 
 ## Gotchas
 
+- `useImportType` is off in `biome.json`. NestJS injects by the class it finds at runtime, and `import type` removes it, so the application would not start.
 - `src/generated/prisma` is generated. After editing `prisma/schema.prisma` run `npx prisma generate` and add a migration.
 - `prisma` and `@prisma/client` stay on 7. The `latest` tag of `prisma` is 8, which has no `migrate deploy`.
 - RabbitMQ refuses to redeclare a queue with other arguments. After changing `RETRY_DELAY_MS`, delete `tournament.bets.retry` once it is empty. The same goes for changing the queue arguments in `topology.ts`.

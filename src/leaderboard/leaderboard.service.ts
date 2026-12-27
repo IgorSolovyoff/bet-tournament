@@ -36,6 +36,7 @@ export class LeaderboardService {
                 { points: { gt: player.points } },
                 {
                   points: player.points,
+                  // biome-ignore lint/style/noNonNullAssertion: set whenever points are above zero
                   lastScoredAt: { lt: player.lastScoredAt! },
                 },
                 {

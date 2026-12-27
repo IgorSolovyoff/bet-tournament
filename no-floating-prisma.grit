@@ -1,0 +1,11 @@
+language js
+
+// noFloatingPromises cannot see through Prisma's generated types, and a model query without `await` never runs.
+JsExpressionStatement(expression=$query) where {
+  $query <: or {
+    JsCallExpression(),
+    JsTemplateExpression()
+  },
+  $query <: r"(?s)^(?:tx|prisma|(?:this|service)\.prisma)\b.*",
+  register_diagnostic(span=$query, message="Await this Prisma query, otherwise it may never run and its errors are lost.", severity="error")
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!package-lock.json"] },
+  "formatter": { "indentStyle": "space" },
+  "javascript": {
+    "formatter": { "quoteStyle": "single" },
+    "parser": { "unsafeParameterDecoratorsEnabled": true }
+  },
+  "plugins": ["./no-floating-prisma.grit"],
+  "linter": {
+    "rules": {
+      "nursery": { "noFloatingPromises": "error" },
+      "style": { "useImportType": "off" }
+    }
+  }
+}

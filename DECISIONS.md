@@ -122,29 +122,37 @@ The delay between retries is fixed. Growing delays with a random part are the us
 
 **Cost.** Scoring is about 15% slower in the load test: 3,200 to 3,500 events/s instead of 3,900. On one node, as in `compose.yaml`, there is no replication, only the safer dead-lettering.
 
+### 16. Why Biome?
+
+**Decision.** Biome formats, lints and sorts imports, in place of Prettier and oxlint.
+
+**Why.** One dependency, one config and one command, `npm run lint`. It covers the Markdown and YAML files too.
+
+**Cost.** Its check for a forgotten `await` is still experimental and does not recognise Prisma queries, where the mistake would lose points silently. `no-floating-prisma.grit`, a small rule for Biome, covers them. It goes by the names `tx`, `prisma`, `this.prisma` and `service.prisma`, so a client under another name is not checked.
+
 ## Beyond the assignment
 
-### 16. What was added on top of the assignment, and why these three?
+### 17. What was added on top of the assignment, and why these three?
 
 **Decision.** Once the core worked, three improvements were added. None of them changes the rules, the event contract or the leaderboard response.
 
 1. **CI in GitHub Actions.** Every push to `main` and every pull request runs formatting, lint, types and all tests, and in a second job builds the Docker image and checks the result of the producer's scenario. The image is checked separately because it can break while the tests pass: the first build of this one did not start, as the Prisma client was generated differently inside Docker.
-2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 17 and 18.
+2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 18 and 19.
 3. **OpenAPI and a load test.** The document is generated from the code that serves the request, so a client does not have to rely on the README. The load test replaces a guess about capacity with a number that anyone can measure again with `npm run bench`.
 
-### 17. Is the service ready when RabbitMQ is down?
+### 18. Is the service ready when RabbitMQ is down?
 
 **Decision.** Yes, but `degraded`. Without the database it is not ready.
 
 **Why.** Taking an instance out of rotation helps only if it cannot answer. Without the broker the leaderboard is merely not moving, and removing every instance would turn a delay into an outage. For the same reason the service starts without the broker and subscribes when it appears. Liveness checks nothing external, because a restart does not repair a database.
 
-### 18. Which metrics?
+### 19. Which metrics?
 
 **Decision.** Deliveries by type and outcome, and their duration. Queue depth is left to RabbitMQ's own Prometheus endpoint.
 
 **Why.** These show the three things that go wrong: events that need a person (`parked`), an unstable dependency (`retried`) and slow processing. An unknown event type is recorded as `unknown`, so that a broken producer cannot create endless series. `/metrics` and `/docs` have no authentication, so they should not be exposed by the public gateway.
 
-### 19. What if a total stops matching the ledger?
+### 20. What if a total stops matching the ledger?
 
 **Decision.** At startup and then every hour the service compares all totals with the ledger. It reports the number of players that differ as the metric `tournament_drifted_players`, with examples in the log, and does not correct them.
 

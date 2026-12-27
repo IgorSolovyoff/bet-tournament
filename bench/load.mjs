@@ -2,8 +2,8 @@
 // Run `npm run build` first. Adds random bets to the database, so do not point it at real data.
 import { parseArgs } from 'node:util';
 import autocannon from 'autocannon';
-import { randomEvents } from '../dist/producer/random.js';
 import { publishAll } from '../dist/producer/publish.js';
+import { randomEvents } from '../dist/producer/random.js';
 
 const { values } = parseArgs({
   options: {
