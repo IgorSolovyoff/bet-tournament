@@ -18,6 +18,16 @@ export const INBOX_EXCHANGE = 'tournament.bets.inbox';
 export const RETRY_EXCHANGE = 'tournament.bets.retry';
 
 /**
+ * Replicated when RabbitMQ is a cluster, unlike classic queues. A message leaves the queue only once
+ * the next one has confirmed it, which needs `reject-publish` as the overflow policy.
+ */
+export const DURABLE_QUEUE_ARGUMENTS = {
+  'x-queue-type': 'quorum',
+  'x-overflow': 'reject-publish',
+  'x-dead-letter-strategy': 'at-least-once',
+};
+
+/**
  *   bets --(bet.settled, bet.rollback)--> inbox --> BETS_QUEUE --nack--> BETS_RETRY_QUEUE
  *                                           ^                                  |
  *                                           '-------- after retryDelayMs ------'
@@ -47,8 +57,12 @@ export const betsTopology = (retryDelayMs: number) =>
           durable: true,
           messageTtl: retryDelayMs,
           deadLetterExchange: INBOX_EXCHANGE,
+          arguments: DURABLE_QUEUE_ARGUMENTS,
         },
       },
-      { name: BETS_DEAD_LETTER_QUEUE, options: { durable: true } },
+      {
+        name: BETS_DEAD_LETTER_QUEUE,
+        options: { durable: true, arguments: { 'x-queue-type': 'quorum' } },
+      },
     ],
   }) satisfies Partial<RabbitMQConfig>;

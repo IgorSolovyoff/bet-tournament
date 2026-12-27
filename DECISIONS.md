@@ -26,7 +26,7 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Why.** A leaderboard that moves without new bets looks broken. The stored rate makes each award auditable.
 
-**Cost.** A retry or a late delivery after a rate change uses the new rate. Using the rate at `settledAt` needs a history of rates, which a config file does not have.
+**Cost.** A retry or a late delivery after a rate change uses the new rate. Accounting normally takes the rate of the transaction date, here `settledAt`. That needs a history of rates, which a config file does not have.
 
 ### 4. What does `bet.rollback` look like, and what if it comes first?
 
@@ -34,13 +34,15 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Why.** The assignment gives one schema for all events, and the ledger already knows the rest. RabbitMQ does not guarantee order between parallel consumers or after a retry, so an early rollback is normal and not an error. Dropping it would leave points for a cancelled bet forever.
 
-**Cost.** A rollback with a mistyped `betId` leaves a row that nothing will ever match.
+**Cost.** A rollback with a mistyped `betId` leaves a row that nothing will ever match. Some wallet APIs answer an unknown rollback with an error instead, but a queue has no caller to answer.
+
+A rollback marks the row of the bet as rolled back. A ledger of money would add a reversing entry and never change a row. Points are not money, a bet is rolled back at most once, and its original values stay in the row, so a second entry would add nothing here.
 
 ### 5. What if the same bet is settled twice?
 
-**Decision.** The first version counts. An exact repeat is ignored. A repeat with other values is ignored and logged as a warning.
+**Decision.** The first version counts. An exact repeat is ignored. A repeat with other values changes nothing and goes to the dead letter queue.
 
-**Why.** Delivery is at least once, so repeats are expected. The events carry no version, so there is no reliable way to tell a correction from a stale copy.
+**Why.** Delivery is at least once, so repeats are expected. The events carry no version, so there is no reliable way to tell a correction from a stale copy. Only a person can, and a warning in the log is easy to miss. Payment APIs such as Stripe also refuse a repeated key with other parameters.
 
 **Would change if** the producer started to correct settlements. That needs a version field or a separate event.
 
@@ -72,11 +74,13 @@ The questions the assignment left open, what was decided and why. Each one names
 
 ### 10. What happens to an event that cannot be processed?
 
-**Decision.** Events that are wrong in themselves (broken JSON, invalid fields, unknown currency) go straight to the dead letter queue with the reason. Any other failure is retried every 5 seconds for 5 minutes, then goes there too.
+**Decision.** Events that are wrong in themselves (broken JSON, invalid fields, unknown currency, another version of a recorded bet) go straight to the dead letter queue with the reason. Any other failure is retried every 5 seconds for 5 minutes, then goes there too.
 
 **Why.** Retrying a wrong event only delays the others. A database outage, on the other hand, passes by itself, and dead-lettering everything during a short one would create manual work. An unknown currency is treated as an error even on a lost bet, because it means the config is incomplete.
 
 **Cost.** After an outage longer than 5 minutes, or after a missing rate is added, someone has to move the messages back. They are kept unchanged and carry their type in a header, so "Move messages" to `tournament.bets` in the RabbitMQ console is enough, and doing it twice is harmless. `compose.yaml` enables the shovel plugin that this button needs.
+
+The delay between retries is fixed. Growing delays with a random part are the usual advice, because they spare a dependency that many clients overload. Here the only client is this consumer, limited by its prefetch, and one fixed delay needs one retry queue instead of several.
 
 ## Technology
 
@@ -110,24 +114,40 @@ The questions the assignment left open, what was decided and why. Each one names
 
 **Why.** It is the smallest thing that works. Neither of the two imports the other, so they can be split into two deployments when their load differs. The health check knows about both and would be split with them.
 
+### 15. Why quorum queues?
+
+**Decision.** All three queues are quorum queues, and the two that dead-letter do it at least once.
+
+**Why.** RabbitMQ recommends them over classic queues when data safety matters: they are replicated in a cluster. Retries depend on dead-lettering, which in a classic queue removes the message before the next queue has confirmed it. A lost `bet.rollback` would leave points for a cancelled bet, and nobody would notice.
+
+**Cost.** Scoring is about 15% slower in the load test: 3,200 to 3,500 events/s instead of 3,900. On one node, as in `compose.yaml`, there is no replication, only the safer dead-lettering.
+
 ## Beyond the assignment
 
-### 15. What was added on top of the assignment, and why these three?
+### 16. What was added on top of the assignment, and why these three?
 
 **Decision.** Once the core worked, three improvements were added. None of them changes the rules, the event contract or the leaderboard response.
 
 1. **CI in GitHub Actions.** Every push to `main` and every pull request runs formatting, lint, types and all tests, and in a second job builds the Docker image and checks the result of the producer's scenario. The image is checked separately because it can break while the tests pass: the first build of this one did not start, as the Prisma client was generated differently inside Docker.
-2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 16 and 17.
+2. **Health checks and metrics.** The service works from a queue, so it can stop scoring while HTTP still answers. Readiness and the event counters make that visible. The details are in decisions 17 and 18.
 3. **OpenAPI and a load test.** The document is generated from the code that serves the request, so a client does not have to rely on the README. The load test replaces a guess about capacity with a number that anyone can measure again with `npm run bench`.
 
-### 16. Is the service ready when RabbitMQ is down?
+### 17. Is the service ready when RabbitMQ is down?
 
 **Decision.** Yes, but `degraded`. Without the database it is not ready.
 
 **Why.** Taking an instance out of rotation helps only if it cannot answer. Without the broker the leaderboard is merely not moving, and removing every instance would turn a delay into an outage. For the same reason the service starts without the broker and subscribes when it appears. Liveness checks nothing external, because a restart does not repair a database.
 
-### 17. Which metrics?
+### 18. Which metrics?
 
 **Decision.** Deliveries by type and outcome, and their duration. Queue depth is left to RabbitMQ's own Prometheus endpoint.
 
 **Why.** These show the three things that go wrong: events that need a person (`parked`), an unstable dependency (`retried`) and slow processing. An unknown event type is recorded as `unknown`, so that a broken producer cannot create endless series. `/metrics` and `/docs` have no authentication, so they should not be exposed by the public gateway.
+
+### 19. What if a total stops matching the ledger?
+
+**Decision.** At startup and then every hour the service compares all totals with the ledger. It reports the number of players that differ as the metric `tournament_drifted_players`, with examples in the log, and does not correct them.
+
+**Why.** One transaction keeps the two equal as long as the code is right. The check covers the other cases: a bug or a manual edit. Correcting the total silently would hide the cause.
+
+**Cost.** It reads the whole ledger: about 0.6 s for 2,000,000 bets on a laptop. Every instance runs it. When that becomes too much, compare only players with recent bets.

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { BetRollback, BetSettled } from './bet-events.js';
@@ -14,8 +14,6 @@ import { UnprocessableEventError } from './unprocessable-event.error.js';
  */
 @Injectable()
 export class TournamentService {
-  private readonly logger = new Logger(TournamentService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -56,7 +54,7 @@ export class TournamentService {
       return true;
     });
 
-    if (!isNew) await this.reportConflict(event);
+    if (!isNew) await this.rejectConflict(event);
   }
 
   async rollback({ betId }: BetRollback): Promise<void> {
@@ -97,8 +95,8 @@ export class TournamentService {
     });
   }
 
-  /** The first version of a bet wins. A different second version hints at a producer bug. */
-  private async reportConflict(event: BetSettled): Promise<void> {
+  /** The first version of a bet wins. A different second one is parked: only a person can tell which is right. */
+  private async rejectConflict(event: BetSettled): Promise<void> {
     const stored = await this.prisma.bet.findUnique({
       where: { id: event.betId },
     });
@@ -111,8 +109,8 @@ export class TournamentService {
       stored.winAmount?.eq(event.winAmount.toFixed()) &&
       stored.settledAt?.getTime() === event.settledAt.getTime();
     if (!same)
-      this.logger.warn(
-        `Ignored a bet.settled for ${event.betId} that differs from the one already counted`,
+      throw new UnprocessableEventError(
+        `Bet ${event.betId} differs from the version already recorded`,
       );
   }
 }

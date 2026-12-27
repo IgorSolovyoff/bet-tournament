@@ -48,6 +48,7 @@ export class Service {
       prefetch: 1,
       retryDelayMs: 100,
       retryLimit: 2,
+      reconcileIntervalMs: 3_600_000,
       ...override,
     };
     const module = await Test.createTestingModule({ imports: [AppModule] })

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   collectDefaultMetrics,
   Counter,
+  Gauge,
   Histogram,
   Registry,
 } from '@prometheus-io/client';
@@ -33,11 +34,21 @@ export class Metrics {
     registers: [this.registry],
   });
 
+  private readonly driftedPlayers = new Gauge({
+    name: 'tournament_drifted_players',
+    help: 'Players whose total differed from the ledger at the last reconciliation',
+    registers: [this.registry],
+  });
+
   constructor() {
     collectDefaultMetrics({ register: this.registry });
     // Prometheus sees an increase only in a series that already exists, so start them all at zero.
     for (const type of TYPES)
       for (const outcome of OUTCOMES) this.events.inc({ type, outcome }, 0);
+  }
+
+  setDriftedPlayers(count: number): void {
+    this.driftedPlayers.set(count);
   }
 
   recordEvent(eventType: string, outcome: EventOutcome, seconds: number): void {

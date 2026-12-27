@@ -86,22 +86,22 @@ flowchart LR
 
 ## Operations
 
-| Endpoint            | Answer                                                                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health/live`  | 200 while the process runs                                                                                                                |
-| `GET /health/ready` | 503 without the database; 200 with `status: degraded` without RabbitMQ or without a consumer, because the leaderboard can still be served |
-| `GET /metrics`      | Prometheus: `bet_events_total{type,outcome}`, `bet_event_duration_seconds{type}`, and Node.js process metrics                             |
+| Endpoint            | Answer                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health/live`  | 200 while the process runs                                                                                                                  |
+| `GET /health/ready` | 503 without the database; 200 with `status: degraded` without RabbitMQ or without a consumer, because the leaderboard can still be served   |
+| `GET /metrics`      | Prometheus: `bet_events_total{type,outcome}`, `bet_event_duration_seconds{type}`, `tournament_drifted_players`, and Node.js process metrics |
 
-`outcome` is `processed`, `retried` or `parked`. Alert on any increase of `parked`: each one is an event that needs a person.
+`outcome` is `processed`, `retried` or `parked`. Alert on any increase of `parked`: each one is an event that needs a person. Alert also on `tournament_drifted_players` above zero: a total no longer matches the ledger.
 
 ### Load
 
 One instance with the default configuration, everything in Docker on one MacBook (Apple M4 Pro), measured with `npm run bench -- --bets 20000`:
 
-| Measurement                                    | Result                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------- |
-| Burst of 24,000 events (20,000 bets)           | about 3,900 events/s                                        |
-| `GET /leaderboard`, 50 connections, 10 seconds | 2,200 to 2,700 requests/s, p50 about 20 ms, p99 about 30 ms |
+| Measurement                                    | Result                                                   |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| Burst of 24,000 events (20,000 bets)           | 3,200 to 3,500 events/s                                  |
+| `GET /leaderboard`, 50 connections, 10 seconds | about 2,100 requests/s, p50 about 23 ms, p99 about 34 ms |
 
 Two runs on one machine, meant to show the order of magnitude.
 

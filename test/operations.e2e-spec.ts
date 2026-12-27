@@ -93,6 +93,35 @@ describe('metrics', () => {
   });
 });
 
+it('reports players whose total no longer matches the ledger', async () => {
+  await service.stop();
+  service = await Service.start({ reconcileIntervalMs: 50 });
+  const drifted = (count: number) =>
+    vi.waitFor(async () =>
+      expect((await get('/metrics')).text).toContain(
+        `tournament_drifted_players ${count}\n`,
+      ),
+    );
+  const setPoints = (points: bigint) =>
+    service.prisma.playerScore.update({
+      where: { playerId: 'alice' },
+      data: { points },
+    });
+  const cancelled = settled({ playerId: 'bob' });
+  await service.handle(
+    ['bet.settled', settled()],
+    ['bet.settled', cancelled],
+    ['bet.rollback', cancelled],
+  );
+  await drifted(0);
+
+  await setPoints(26n);
+  await drifted(1);
+
+  await setPoints(25n);
+  await drifted(0);
+});
+
 describe('OpenAPI', () => {
   it('describes the leaderboard with its header and its response', async () => {
     const { body } = await get('/docs-json').expect(200);

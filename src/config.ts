@@ -14,6 +14,7 @@ export interface AppConfig {
   prefetch: number;
   retryDelayMs: number;
   retryLimit: number;
+  reconcileIntervalMs: number;
 }
 
 const envSchema = z.object({
@@ -24,6 +25,13 @@ const envSchema = z.object({
   CONSUMER_PREFETCH: z.coerce.number().int().min(1).default(10),
   RETRY_DELAY_MS: z.coerce.number().int().min(1).default(5000),
   RETRY_LIMIT: z.coerce.number().int().min(0).default(60),
+  // Node.js timers hold at most a 32-bit delay and fire at once above it.
+  RECONCILE_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(2 ** 31 - 1)
+    .default(3_600_000),
 });
 
 const usdRatesSchema = z
@@ -52,6 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     prefetch: vars.CONSUMER_PREFETCH,
     retryDelayMs: vars.RETRY_DELAY_MS,
     retryLimit: vars.RETRY_LIMIT,
+    reconcileIntervalMs: vars.RECONCILE_INTERVAL_MS,
   };
 }
 

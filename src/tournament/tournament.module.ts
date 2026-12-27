@@ -7,6 +7,7 @@ import { APP_CONFIG, type AppConfig } from '../config.js';
 import { MetricsModule } from '../metrics/metrics.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { BetEventsConsumer } from './bet-events.consumer.js';
+import { Reconciliation } from './reconciliation.js';
 import { betsTopology } from './topology.js';
 import { TournamentService } from './tournament.service.js';
 
@@ -28,7 +29,7 @@ import { TournamentService } from './tournament.service.js';
       }),
     }),
   ],
-  providers: [TournamentService, BetEventsConsumer],
+  providers: [TournamentService, BetEventsConsumer, Reconciliation],
   exports: [RabbitMQModule],
 })
 export class TournamentModule {}

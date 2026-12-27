@@ -20,6 +20,7 @@ import {
 import {
   BETS_DEAD_LETTER_QUEUE,
   BETS_QUEUE,
+  DURABLE_QUEUE_ARGUMENTS,
   INBOX_EXCHANGE,
   RETRY_EXCHANGE,
 } from './topology.js';
@@ -56,7 +57,11 @@ export class BetEventsConsumer
           queue: BETS_QUEUE,
           exchange: INBOX_EXCHANGE,
           routingKey: '',
-          queueOptions: { durable: true, deadLetterExchange: RETRY_EXCHANGE },
+          queueOptions: {
+            durable: true,
+            deadLetterExchange: RETRY_EXCHANGE,
+            arguments: DURABLE_QUEUE_ARGUMENTS,
+          },
           // Not parsed here: broken JSON must be parked like any other bad event.
           deserializer: (content) => content,
         },

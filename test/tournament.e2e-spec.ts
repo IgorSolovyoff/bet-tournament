@@ -44,6 +44,17 @@ describe('scoring', () => {
       { rank: 1, playerId: 'alice', points: 25 },
     ]);
   });
+
+  it('parks another version of a counted bet for a person to look at', async () => {
+    const bet = settled({ winAmount: 25 });
+    await service.handle(
+      ['bet.settled', bet],
+      ['bet.settled', { ...bet, winAmount: 9000 }],
+    );
+    const { body, headers } = await service.deadLetter();
+    expect(JSON.parse(body).winAmount).toBe(9000);
+    expect(headers['x-error']).toMatch(/differs/);
+  });
 });
 
 describe('rollback', () => {
